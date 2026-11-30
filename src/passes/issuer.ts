@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Passes: stem as a Privacy Pass issuer (RFC 9576/9577/9578, token type 2, publicly verifiable blind RSA).
 //
 // A signed-in browser asks stem for a batch of passes. It blinds each token request first, so stem signs

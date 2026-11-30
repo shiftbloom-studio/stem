@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Mandates: what an app runs to check one. Needs stem's public keys (its JWKS) and nothing else:
 // no database, no call to stem. Self-contained on purpose (jose and WebCrypto only), so an app can
 // copy this file. The live half (stop button, shared budget, replay check) is in ./object.ts.

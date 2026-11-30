@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // One call that answers "may this request go ahead?" for apps: the offline chain check (./verify.ts),
 // the call against the rights at the end of the chain, then the live check in the mandate's object.
 // Apps on the same Cloudflare account call it over a service binding (MandateGateway); others over

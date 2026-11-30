@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The live half of a mandate: one Durable Object per root mandate, shared by every token derived from
 // it. It holds what a signature can't: the stop button, the expiry, a budget all branches share, a
 // replay check for proofs of possession, and a hash-chained trail of every call.

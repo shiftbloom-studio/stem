@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Browser side of mandates: the approval page and "Your agents" on the account page.
 import { startAuthentication } from "@simplewebauthn/browser";
 

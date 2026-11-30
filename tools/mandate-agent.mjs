@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // A small helper for agent sessions: ask stem for a mandate, wait for the person to approve it, hand
 // narrower copies to sub-agents (offline) and sign each request. Node 26+, needs only `jose`.
 // Also usable as a module (import { requestMandate, derive, proof, headers } from "./mandate-agent.mjs").

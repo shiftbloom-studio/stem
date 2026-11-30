@@ -4,7 +4,7 @@
   "description": "Sign-in for shiftbloom studio apps: passkeys, email codes, organizations and OpenID Connect on Cloudflare Workers",
   "private": true,
   "type": "module",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/shiftbloom-studio/stem.git"

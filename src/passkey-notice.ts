@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // An email whenever a passkey is added to an account. A passkey is a full way in, so someone who got hold
 // of a session (or of the mailbox, through a code) could add their own and come back later. The notice
 // tells the person in time to remove it. Off unless NOTIFY_NEW_PASSKEY is "true".

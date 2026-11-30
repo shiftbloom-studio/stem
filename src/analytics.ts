@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Anonymous usage counts for PostHog (src/posthog.ts): which sign-in steps succeed, how people sign in, and
 // which apps they sign in to. Off unless POSTHOG_KEY is set. Events carry no user id, email address, name,
 // IP address, code or token, and every event gets a fresh random distinct_id, so none can be tied to a person.

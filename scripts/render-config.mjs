@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Fills the <PLACEHOLDERS> in wrangler.jsonc from environment variables (or a local .env.deploy file)
 // and writes wrangler.deploy.jsonc, which `npm run deploy` uses. Keeps installation-specific values
 // (hostname, database id, sender, keys) out of the repository.

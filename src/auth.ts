@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The Better Auth instance behind stem. One instance per isolate and environment.
 import { betterAuth } from "better-auth";
 import { usageEvents } from "./analytics";

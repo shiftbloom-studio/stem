@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // How strongly someone signed in, and how apps learn about it.
 // Each session remembers its sign-in method; tokens carry it as `auth_method`, so an app can ask
 // for a fresh passkey (prompt=login or max_age) before an admin action and check what happened.

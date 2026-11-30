@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // mandates(): a power of attorney the person's passkey signs. An agent asks for exact rights, the
 // person reads them on stem's approval page and signs with a passkey (the WebAuthn challenge is the
 // hash of the mandate), stem checks that signature and countersigns. See docs/mandates.md.
