@@ -2,7 +2,7 @@
 
 Multi-tenant auth for small apps. OIDC, passkeys and email codes, running on Cloudflare Workers.
 
-**Live:** [stem.shiftbloom.studio](https://stem.shiftbloom.studio) · **License:** AGPL-3.0-or-later
+**Live:** [stem.shiftbloom.studio](https://stem.shiftbloom.studio) · **License:** MIT
 
 stem is the sign-in behind shiftbloom studio's apps. You make one account, and every app that uses stem lets you in with it. There are no passwords: you sign in with a passkey, or with a six-digit code we email you.
 
@@ -112,7 +112,7 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
 
-If you fork, point `SOURCE_URL` in `src/ui/layout.ts` at your repository (AGPL-3.0 section 13).
+If you fork, point `SOURCE_URL` in `src/ui/layout.ts` at your repository (footer source link).
 
 Register an app and create its first team with the operator API, as shown in [docs/integration.md](docs/integration.md).
 
@@ -155,7 +155,7 @@ Please don't report vulnerabilities in public issues. Use GitHub's private vulne
 
 Copyright © 2026 shiftbloom studio and contributors.
 
-stem is free software: you can redistribute it and/or modify it under the terms of the [GNU Affero General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`AGPL-3.0-or-later`). If you run a modified version for others over a network, offer them its source and point `SOURCE_URL` at your fork.
+stem is free software: you can redistribute it and/or modify it under the terms of the [MIT License](LICENSE). If you run a modified version for others over a network, offer them its source and point `SOURCE_URL` at your fork.
 
 ---
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 import { bloomSvg } from "../bloom";
 import { esc } from "./html";
 import { page, SOURCE_URL } from "./layout";

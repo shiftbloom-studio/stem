@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Sealed apps (docs/sealed-apps.md): apps that sign people in through stem without learning who they are
 // elsewhere. Each sealed app gets its own `sub` for a person (OpenID Connect pairwise identifiers), never
 // gets the email address, and can't read people through the directory API. While sealed apps are on,

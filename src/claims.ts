@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 /** Most organizations one token lists. Apps with more need the directory API. */
 export const MAX_ORGS_IN_TOKEN = 50;

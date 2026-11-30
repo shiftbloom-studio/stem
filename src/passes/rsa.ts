@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The RSA pieces of Privacy Pass issuance (RFC 9578, token type 2, blind RSA per RFC 9474):
 // key encoding, the blind signature itself and its check. No dependencies: WebCrypto and BigInt.
 

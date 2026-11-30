@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Two server-to-server APIs:
 // - /api/v1/operator/*: the person running stem sets up apps, OAuth clients and organizations (OPERATOR_TOKEN).
 // - /api/v1/*: an app manages its own organizations, members and invitations with a client-credentials

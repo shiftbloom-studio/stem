@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // The approval page: the terms in plain words, then the passkey prompt. The passkey signs the hash of
 // exactly what the page's script fetched from /api/auth/mandates/prepare, and stem only countersigns
 // that, so what is shown here and what is signed come from the same stored request.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Prints the SQL that creates stem's tables, generated from the Better Auth config.
 // Run with `npm run db:schema > migrations/000N_name.sql` after changing plugins or fields,
 // against a database that already has the earlier migrations (see test/schema.test.ts).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Daily cleanup (cron trigger): personal data that has done its job is deleted instead of piling up in D1.
 // The periods here are the ones the privacy policy promises; change both together.
 

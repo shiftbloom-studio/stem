@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Per-address limits for email codes. Per-IP limits alone don't stop someone who rotates IPs:
 // every fresh code would bring five more guesses. These counters follow the address instead.
 import type { BetterAuthPlugin } from "better-auth";

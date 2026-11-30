@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 
 export function timingSafeEqual(a: string, b: string) {
   const ea = new TextEncoder().encode(a), eb = new TextEncoder().encode(b);

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // HTTP side of passes (see ./issuer.ts):
 //   GET  /.well-known/private-token-issuer-directory   public keys (RFC 9578, section 4), for apps
 //   POST /api/passes/issue                             blinded requests in, blind signatures out, for browsers

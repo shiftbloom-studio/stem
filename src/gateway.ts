@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // App gateway: a named Workers entrypoint for app Workers on the same Cloudflare account.
 //
 // An app binds to it with a service binding that names the entrypoint and its app in `props`:

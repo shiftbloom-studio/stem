@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // stem's pages follow the shiftbloom studio brand book v2: paper and ink, one loud flower.
 // Paper is a soft warm off-white rather than pure white, which is easier on bright screens.
 // Bloom Red for actions and seeds, gradients only inside the mark. Clash Display for statements,
@@ -6,7 +6,7 @@
 import { bloomSvg } from "../bloom";
 import { esc } from "./html";
 
-/** AGPL §13: people using stem over a network are offered the source. Forks: point this at your repo. */
+/** Source link: people using stem over a network are offered the source. Forks: point this at your repo. */
 export const SOURCE_URL = "https://github.com/shiftbloom-studio/stem";
 
 const css = `
@@ -87,7 +87,7 @@ export function topbar(right = "") {
 
 export function footer(lang: "en" | "de", legal: boolean) {
   const links = legal ? (lang === "de" ? ` · <a href="/datenschutz">Datenschutz</a> · <a href="/impressum">Impressum</a>` : ` · <a href="/privacy">Privacy</a> · <a href="/imprint">Imprint</a>`) : "";
-  return `<footer class="foot"><p>${lang === "de" ? "stem ist Open Source unter AGPL-3.0." : "stem is open source under AGPL-3.0."} <a href="${SOURCE_URL}">${lang === "de" ? "Zum Code" : "Read the code"}</a>${links}</p><p>${STUDIO}</p></footer>`;
+  return `<footer class="foot"><p>${lang === "de" ? "stem ist Open Source unter der MIT-Lizenz." : "stem is open source under the MIT License."} <a href="${SOURCE_URL}">${lang === "de" ? "Zum Code" : "Read the code"}</a>${links}</p><p>${STUDIO}</p></footer>`;
 }
 
 export function page(o: PageOpts, body: string, right = "") {

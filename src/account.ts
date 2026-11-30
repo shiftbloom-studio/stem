@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // What a signed-in person can do with their own data, besides what Better Auth already offers:
 // download all of it (GDPR Art. 15 and 20), and see and remove the apps that can act for them.
 import type { BetterAuthPlugin } from "better-auth";
