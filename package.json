@@ -31,15 +31,15 @@
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.28",
     "@better-auth/passkey": "1.7.28",
-    "@simplewebauthn/browser": "13.3.0",
-    "@simplewebauthn/server": "13.3.3",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "better-auth": "1.7.28",
     "hono": "^4.13.23",
     "jose": "^6.2.18"
   },
   "devDependencies": {
     "@cloudflare/privacypass-ts": "0.9.0",
-    "@cloudflare/workers-types": "^5.20261127.1",
+    "@cloudflare/workers-types": "^5.20261128.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
