@@ -16,7 +16,8 @@ type Db = {
 };
 
 /** Deletes what's no longer needed and returns how many rows went, per kind. */
-export async function cleanup(db: Db, now = Date.now()): Promise<Record<string, number>> {
+/** `keep` spares an unconfirmed account that is still waiting for something, such as a shared secret. */
+export async function cleanup(db: Db, now = Date.now(), keep: (userId: string) => Promise<boolean> = async () => false): Promise<Record<string, number>> {
   const before = (days: number) => new Date(now - days * DAY_MS);
   const n = (v: unknown) => (typeof v === "number" ? v : 0);
   const out: Record<string, number> = {};
@@ -42,7 +43,7 @@ export async function cleanup(db: Db, now = Date.now()): Promise<Record<string, 
       db.count({ model: "passkey", where: [{ field: "userId", value: u.id }] }),
       db.count({ model: "session", where: [{ field: "userId", value: u.id }] }),
     ]);
-    if (counts.some((c) => c > 0)) continue;
+    if (counts.some((c) => c > 0) || (await keep(u.id))) continue;
     await db.deleteMany({ model: "user", where: [{ field: "id", value: u.id }, { field: "emailVerified", value: false }] });
     out.unconfirmedAccounts++;
   }

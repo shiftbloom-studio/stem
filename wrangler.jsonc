@@ -59,6 +59,6 @@
     { "name": "AUTH_RL", "namespace_id": "2101", "simple": { "limit": 20, "period": 60 } },
     { "name": "API_RL", "namespace_id": "2102", "simple": { "limit": 300, "period": 60 } }
   ]
-  // Secrets (not in this file): BETTER_AUTH_SECRET, OPERATOR_TOKEN, TURNSTILE_SECRET
+  // Secrets (not in this file): BETTER_AUTH_SECRET, OPERATOR_TOKEN, TURNSTILE_SECRET, optional SECRETS_KEK (shared secrets)
   // → `npx wrangler secret put BETTER_AUTH_SECRET`
 }
