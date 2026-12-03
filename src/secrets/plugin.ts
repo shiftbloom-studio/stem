@@ -14,6 +14,7 @@ import type { Env } from "../env";
 import type { Mail } from "../email";
 import { secretSharedMail } from "../email";
 import { query } from "../passes/issuer";
+import { b64u } from "../passes/rsa";
 import { coarseIp } from "../sealed";
 import { keyring, open, seal, secretsEnabled } from "./crypto";
 
@@ -158,7 +159,7 @@ export const sharedSecrets = (env: Env, notify: (mail: Mail) => void) =>
         const db = ctx.context.adapter as unknown as Adapter;
         const passkeys = await db.findMany<PasskeyRow>({ model: "passkey", where: [{ field: "userId", value: user.id }], limit: 50 });
         if (!passkeys.length) throw bad("Add a passkey to your account first. Secrets are revealed with one.", "NO_PASSKEY");
-        const challenge = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        const challenge = b64u(crypto.getRandomValues(new Uint8Array(32)));
         // One open challenge per grant: a new one replaces the old.
         await ctx.context.internalAdapter.deleteVerificationByIdentifier(challengeId(grant.id));
         await ctx.context.internalAdapter.createVerificationValue({ identifier: challengeId(grant.id), value: challenge, expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS) });

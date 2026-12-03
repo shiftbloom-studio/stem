@@ -22,8 +22,11 @@ export type Keyring = { current: Kek; byId: Map<string, CryptoKey> };
 
 /** 32 bytes, as base64 or base64url (`openssl rand -base64 32`). Anything else is ignored. */
 export function parseKek(raw: string | undefined): Uint8Array<ArrayBuffer> | null {
-  const s = (raw || "").trim().replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  if (!/^[A-Za-z0-9_-]{43}$/.test(s)) return null;
+  // 32 bytes are 43 characters, plus one "=" of padding in plain base64.
+  let s = (raw || "").trim();
+  if (s.length === 44 && s.endsWith("=")) s = s.slice(0, 43);
+  if (!/^[A-Za-z0-9+/_-]{43}$/.test(s)) return null;
+  s = s.replace(/\+/g, "-").replace(/\//g, "_");
   const bytes = unb64u(s);
   return bytes.length === 32 ? bytes : null;
 }
