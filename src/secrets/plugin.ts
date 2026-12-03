@@ -368,7 +368,15 @@ export const sharedSecrets = (env: Env, notify: (mail: Mail) => void) =>
 export async function cleanupSecrets(env: Env, now = Date.now()) {
   if (!env.DB) return {};
   try {
-    const shredded = await sql<{ id: string }>(env, `update "sharedSecret" set "sealed" = null, "shreddedAt" = ?1 where "sealed" is not null and "expiresAt" is not null and "expiresAt" <= ?1 returning "id"`, now);
+    // Expired, or nobody left who may reveal it (for example, every recipient deleted their account).
+    // The minute of grace skips a secret whose grants are being written right now.
+    const shredded = await sql<{ id: string }>(
+      env,
+      `update "sharedSecret" set "sealed" = null, "shreddedAt" = ?1 where "sealed" is not null and (("expiresAt" is not null and "expiresAt" <= ?1) or ("createdAt" < ?1 - 60000 and not exists (
+         select 1 from "secretGrant" g where g."secretId" = "sharedSecret"."id" and g."revokedAt" is null
+           and ("sharedSecret"."maxReveals" is null or g."reveals" < "sharedSecret"."maxReveals")))) returning "id"`,
+      now,
+    );
     const cutoff = now - KEEP_TRAIL_DAYS * DAY_MS;
     const deleted = await sql<{ id: string }>(env, `delete from "sharedSecret" where "sealed" is null and "shreddedAt" is not null and "shreddedAt" < ?1 returning "id"`, cutoff);
     return { secretsShredded: shredded.length, secretsDeleted: deleted.length };

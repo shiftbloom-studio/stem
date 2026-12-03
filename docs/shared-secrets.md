@@ -89,7 +89,7 @@ re-shared; any left with the old key can't be opened after that.
 ## What is kept, and for how long
 
 The ciphertext is deleted as soon as a secret expires, is taken back from everyone, or nobody can
-reveal it anymore (everyone used their reveals or was taken off). The daily cleanup also deletes
+reveal it anymore (everyone used their reveals, was taken off or deleted their account). The daily cleanup also deletes
 expired ciphertexts and, 90 days after that, the secret's remaining rows: name, note, recipients and
 trail. An unconfirmed account created for a recipient is kept while a secret waits for it. Deleting an
 account deletes its grants; secrets its owner shared stay with their recipients.

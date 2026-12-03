@@ -251,6 +251,16 @@ describe("shared secrets", () => {
     expect(rows(env, `select 1 from "secretEvent"`)).toHaveLength(0);
   });
 
+  it("cleanup shreds a secret once every recipient deleted their account", async () => {
+    const { env, admin } = await setup();
+    await share(admin, { expires_in_days: null });
+    expect(await cleanupSecrets(env)).toMatchObject({ secretsShredded: 0 });
+    db(env).prepare(`delete from "user" where "email" = 'alex@example.com'`).run();
+    expect(await cleanupSecrets(env)).toMatchObject({ secretsShredded: 0 });
+    expect(await cleanupSecrets(env, Date.now() + 120_000)).toMatchObject({ secretsShredded: 1 });
+    expect(rows<{ sealed: string | null }>(env, `select "sealed" from "sharedSecret"`)[0].sealed).toBeNull();
+  });
+
   it("shows the sections on the account page and in the privacy policy", async () => {
     const { admin } = await setup({ LEGAL: JSON.stringify({ name: "A", street: "B 1", city: "1 C", country: { en: "Germany", de: "Deutschland" }, email: "a@example.com", authority: "D" }) });
     const page = await (await admin.fetch("/account")).text();
