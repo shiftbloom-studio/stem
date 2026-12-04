@@ -19,6 +19,7 @@ It runs on a single Cloudflare Worker.
 - **Mandates for agents.** Your passkey signs the exact rights an agent gets. The agent hands narrower copies to sub-agents without calling stem, apps check the whole chain back to your signature, and one stop button on your account page ends every branch. See [docs/mandates.md](docs/mandates.md).
 - **Passes: quotas without accounts.** stem is a [Privacy Pass](https://www.rfc-editor.org/rfc/rfc9578) issuer. A signed-in browser collects blinded passes (50 a day by default) and spends one per request at an app. The app checks stem's signature and learns nothing about who it is; stem learns how many passes an account took and nothing about where they went. See [docs/passes.md](docs/passes.md).
 - **Sealed apps.** An app can be registered as sealed: it gets an id for each person that only it uses, so two apps can't join their users, and it never gets the email address or reads people through the directory. While sealed apps are on, sessions keep only the network and the browser. See [docs/sealed-apps.md](docs/sealed-apps.md).
+- **Shared secrets.** Owners and admins of a stem-wide team hand API tokens to people instead of pasting them into chats. Values are envelope-encrypted at rest, each reveal needs the recipient's passkey, and the sharer sets an expiry or one-time reveal, takes a secret back and sees who revealed it when. See [docs/shared-secrets.md](docs/shared-secrets.md).
 - **A directory API for app servers.** Invitations, members, roles and team details, authorized with the app's own client credentials. An app only ever sees its own teams.
 
 How an app plugs in is described in [docs/integration.md](docs/integration.md).
@@ -93,6 +94,7 @@ npx wrangler secret put BETTER_AUTH_SECRET  # 32+ random bytes
 npx wrangler secret put OPERATOR_TOKEN      # 32+ random bytes
 npx wrangler secret put TURNSTILE_SECRET    # optional, with TURNSTILE_SITE_KEY
 npx wrangler secret put PAIRWISE_SECRET     # optional, with SEALED_APPS; never change it once in use
+npx wrangler secret put SECRETS_KEK         # optional, 32 random bytes base64: turns on shared secrets
 npm run deploy
 ```
 

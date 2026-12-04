@@ -19,6 +19,8 @@ import { approvePage, answeredPage } from "./mandates/page";
 import { mandateApps, mandatesEnabled, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
 import { cleanupPasses } from "./passes/issuer";
+import { cleanupSecrets, hasOpenSecrets } from "./secrets/plugin";
+import { secretsEnabled } from "./secrets/crypto";
 import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
@@ -53,6 +55,7 @@ const ui = (env: Env): Ui => ({
   turnstileSiteKey: env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY : null,
   origin: new URL(env.STEM_URL).origin,
   mandates: mandatesEnabled(env),
+  secrets: secretsEnabled(env),
 });
 
 const html = (body: string, status = 200, cache = "no-store") =>
@@ -120,7 +123,7 @@ for (const [path, kind] of Object.entries(LEGAL_PATHS)) {
   app.get(path, (c) => {
     const legal = parseLegal(c.env.LEGAL);
     if (!legal) return html(messagePage(ui(c.env), "Not here", "This page doesn't exist."), 404);
-    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), analytics: !!phKey(c.env) }), 200, "public, max-age=3600");
+    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: secretsEnabled(c.env), analytics: !!phKey(c.env) }), 200, "public, max-age=3600");
   });
 }
 
@@ -254,7 +257,7 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
   ctx.waitUntil(
     (async () => {
       const db = (await createAuth(env, ctx).$context).adapter;
-      const counts = { ...(await cleanup(db as never)), ...(await cleanupPasses(env)) };
+      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)) };
       console.log("[stem] cleanup", JSON.stringify(counts));
       await phCapture(env, null, "cleanup_ran", counts);
     })().catch((e) => {

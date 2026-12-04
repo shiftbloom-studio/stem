@@ -121,12 +121,15 @@ export async function exportData(db: Db, user: { id: string; email: string }) {
   };
 }
 
-export const accountTools = () =>
+/** More data for the export, from parts of stem outside Better Auth's schema (shared secrets). */
+type ExportExtra = (user: { id: string; email: string }) => Promise<Record<string, unknown>>;
+
+export const accountTools = (exportExtra?: ExportExtra) =>
   ({
     id: "stem-account",
     endpoints: {
       exportAccountData: createAuthEndpoint("/stem/export", { method: "GET", use: [sessionMiddleware] }, async (ctx) => {
-        const data = await exportData(ctx.context.adapter as unknown as Db, ctx.context.session.user);
+        const data = { ...(await exportData(ctx.context.adapter as unknown as Db, ctx.context.session.user)), ...(exportExtra ? await exportExtra(ctx.context.session.user) : {}) };
         ctx.setHeader("content-disposition", `attachment; filename="stem-data-${new Date().toISOString().slice(0, 10)}.json"`);
         ctx.setHeader("cache-control", "no-store");
         return ctx.json(data);

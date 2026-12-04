@@ -34,7 +34,7 @@ const epochStart = (epoch: string) => Date.parse(`${epoch}T00:00:00Z`);
 // ---------- SQL on D1 (and node:sqlite in tests) ----------
 
 type Db = D1Database | { prepare(q: string): { all(...p: unknown[]): unknown[] } };
-async function query<T>(db: Db, q: string, ...params: (string | number)[]): Promise<T[]> {
+export async function query<T>(db: Db, q: string, ...params: (string | number | null)[]): Promise<T[]> {
   if ("batch" in db) return (await (db as D1Database).prepare(q).bind(...params).all<T>()).results;
   return (db as { prepare(q: string): { all(...p: unknown[]): unknown[] } }).prepare(q).all(...params) as T[];
 }

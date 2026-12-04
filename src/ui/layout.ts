@@ -34,8 +34,9 @@ h1{font-size:clamp(34px,5vw,56px)}h2{font-size:22px;line-height:1.15}
 .btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
 .linkbtn{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--root);cursor:pointer}.linkbtn:hover{text-decoration:underline}
 .btn:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--root);outline-offset:2px}
-input{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
-input:focus{outline:0;border-color:var(--bloom);box-shadow:0 0 0 3px var(--blush)}
+input,textarea,select{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--bloom);box-shadow:0 0 0 3px var(--blush)}
+input[type=checkbox]{width:auto;padding:0;accent-color:var(--bloom)}
 input.code{font:500 26px/1.2 var(--mono);letter-spacing:.32em;text-align:center}
 label.f{display:grid;gap:6px;font:500 14px/1.3 var(--sans)}
 .panel{background:var(--warm);border-radius:20px;padding:clamp(20px,3vw,32px)}

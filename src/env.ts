@@ -45,6 +45,11 @@ export interface Env extends PostHogEnv {
   PAIRWISE_SECRET?: string;
   /** "true" emails people when a passkey is added to their account (src/passkey-notice.ts). Off by default. */
   NOTIFY_NEW_PASSKEY?: string;
+  /** Shared secrets (docs/shared-secrets.md): 32 random bytes, base64. Encrypts the data key of every shared
+   * secret. Unset turns shared secrets off. Losing it makes every stored secret unreadable. */
+  SECRETS_KEK?: string;
+  /** The previous SECRETS_KEK while rotating. Secrets still wrapped with it are rewrapped on their next reveal. */
+  SECRETS_KEK_PREVIOUS?: string;
   /** "true" logs sign-in codes to the console instead of sending them. Only honored when STEM_URL is localhost. */
   DEV_LOG_EMAIL?: string;
 }

@@ -5,6 +5,7 @@ import { emailOTPClient, organizationClient } from "better-auth/client/plugins";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
+import { secrets } from "./secrets";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -402,7 +403,7 @@ async function account() {
     location.assign("/");
   });
 
-  await Promise.all([loadPasskeys(), loadSessions(), loadOrgs(), loadApps(), loadAgents(mandateHelpers)]);
+  await Promise.all([loadPasskeys(), loadSessions(), loadOrgs(), loadApps(), loadAgents(mandateHelpers), secrets(mandateHelpers)]);
 }
 
 // ---------- consent ----------
