@@ -111,6 +111,7 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 | `MANDATE_APPS` | Optional. Apps that take mandates and their actions, as JSON. Empty turns mandates off. See [docs/mandates.md](docs/mandates.md). |
 | `SEALED_APPS` | Optional. Sealed apps, comma separated app ids. Needs the `PAIRWISE_SECRET` secret. Empty turns them off. See [docs/sealed-apps.md](docs/sealed-apps.md). |
 | `NOTIFY_NEW_PASSKEY` | Optional. `true` emails people whenever a passkey is added to their account, except for the first passkey right after sign-up. |
+| `OPERATORS` | Optional. Email addresses, comma separated, of the people who may open the operator dashboard at `/operator`. They need a verified account and a passkey sign-in from the last 15 minutes. Empty turns the dashboard off (404). |
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
 

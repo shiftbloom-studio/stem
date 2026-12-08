@@ -33,7 +33,9 @@
     // Sealed apps (docs/sealed-apps.md), comma separated app ids. Needs the PAIRWISE_SECRET secret. Empty turns them off.
     "SEALED_APPS": "<SEALED_APPS?>",
     // "true" emails people whenever a passkey is added to their account. Empty turns it off.
-    "NOTIFY_NEW_PASSKEY": "<NOTIFY_NEW_PASSKEY?>"
+    "NOTIFY_NEW_PASSKEY": "<NOTIFY_NEW_PASSKEY?>",
+    // Operator dashboard (/operator): email addresses of the people who may open it, comma separated. Empty turns it off.
+    "OPERATORS": "<OPERATORS?>"
     // Optional: operator details for /imprint, /impressum, /privacy and /datenschutz (hidden when unset).
     // Set it in the dashboard or your deploy pipeline rather than committing it.
     // "LEGAL": "{\"name\":\"Jane Doe\",\"street\":\"Example St 1\",\"city\":\"12345 Town\",\"country\":{\"en\":\"Germany\",\"de\":\"Deutschland\"},\"email\":\"jane@example.com\",\"authority\":\"Your data protection authority, address\"}"
