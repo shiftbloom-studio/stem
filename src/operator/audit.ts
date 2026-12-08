@@ -16,7 +16,7 @@ export type AuditRow = { id: string; at: number; actor: string; action: string; 
 type Ctx = { env: Env; req: { header(name: string): string | undefined } };
 
 /** Free text from callers (an app name, say) may hold an address. Rows never keep one. */
-const EMAIL = /[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[^\s@<>"',;:()]+/g;
+const EMAIL = /[^\s@<>"',;:()]+@[^\s@<>"',;:()]+/g;
 export const maskEmails = (s: string) => s.replace(EMAIL, "[email]");
 
 /** Writes one row. Call it after the change succeeded, inside the same request. */
@@ -26,7 +26,7 @@ export async function audit(c: Ctx, e: AuditEntry, now = Date.now()): Promise<st
   await query(
     c.env.DB,
     `insert into "auditLog" ("id", "at", "actor", "action", "targetType", "targetId", "summary", "requestId", "detail") values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-    id, now, e.actor.slice(0, 80), e.action.slice(0, 60), e.targetType, e.targetId.slice(0, 200) || "-", maskEmails(e.summary).slice(0, 300), ray ? ray.slice(0, 64) : null, e.detail ? maskEmails(JSON.stringify(e.detail)) : null,
+    id, now, e.actor.slice(0, 80), e.action.slice(0, 60), e.targetType, maskEmails(e.targetId).slice(0, 200) || "-", maskEmails(e.summary).slice(0, 300), ray ? ray.slice(0, 64) : null, e.detail ? maskEmails(JSON.stringify(e.detail)) : null,
   );
   return id;
 }

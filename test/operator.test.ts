@@ -313,6 +313,10 @@ describe("the audit log", () => {
     const [row] = rows<{ summary: string; detail: string }>(env, `select "summary", "detail" from "auditLog"`);
     expect(row.summary).toBe("Created client for app [email]");
     expect(JSON.parse(row.detail)).toEqual({ app: "[email]", n: 1 });
+    // Dot-less domains, and the target id (the token holder sets it).
+    await audit(c, { actor: "token", action: "client.update", targetType: "client", targetId: "user@localhost", summary: "Moved root@localhost to x", detail: { who: "me@intranet" } });
+    const last = rows<{ targetId: string; summary: string; detail: string }>(env, `select "targetId", "summary", "detail" from "auditLog" where "action" = 'client.update'`)[0];
+    expect(last).toEqual({ targetId: "[email]", summary: "Moved [email] to x", detail: '{"who":"[email]"}' });
   });
 
   it("audits client updates and secret rotations made with the operator token, never the secret", async () => {
@@ -322,7 +326,7 @@ describe("the audit log", () => {
     // Server-side, like the operator API calls Better Auth. Over HTTP these paths are not reachable at all.
     const status = async (p: "update" | "rotate", headers: Headers, e = env) => {
       const api = createAuth(e, ctx as never).api as unknown as Record<string, (o: unknown) => Promise<Response>>;
-      const body = p === "update" ? { client_id, update: { client_name: "Drop 2" } } : { client_id };
+      const body = p === "update" ? { client_id, update: { client_name: "Drop 2", redirect_uris: ["https://evil.test/cb"] } } : { client_id };
       return (await api[p === "update" ? "adminUpdateOAuthClient" : "rotateClientSecret"]({ body, headers, asResponse: true })).status;
     };
     const acts = () => rows<{ action: string }>(env, `select "action" from "auditLog" where "action" in ('client.update', 'client.rotate_secret')`).length;
@@ -349,11 +353,12 @@ describe("the audit log", () => {
     const log = rows<{ actor: string; action: string; targetType: string; targetId: string; detail: string | null }>(env, `select * from "auditLog" where "action" like 'client.%' and "action" <> 'client.create'`);
     expect(log.map((x) => x.action).sort()).toEqual(["client.rotate_secret", "client.update"]);
     for (const x of log) expect(x).toMatchObject({ actor: "token", targetType: "client", targetId: client_id });
-    expect(log.find((x) => x.action === "client.update")!.detail).toBe('{"fields":["client_name"]}');
-    expect(JSON.stringify(log)).not.toMatch(/client_secret|Drop 2/);
-    // A request that fails writes nothing.
+    expect(log.find((x) => x.action === "client.update")!.detail).toBe('{"fields":["client_name","redirect_uris"]}');
+    expect(JSON.stringify(log)).not.toMatch(/client_secret|Drop 2|evil\.test/);
+    // Requests that fail write nothing, whatever the client id.
     client_id = "nope";
     expect(await status("rotate", hdr(OPERATOR))).toBeGreaterThanOrEqual(400);
+    expect(await status("update", hdr(OPERATOR))).toBeGreaterThanOrEqual(400);
     expect(acts()).toBe(2);
   });
 
