@@ -11,7 +11,7 @@ import { robotsTxt, parseLegal, safeNext } from "./util";
 import { landingPage, signInPage, accountPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
 import { wantsStepUp } from "./strength";
 import { legalPage, LEGAL_PATHS } from "./ui/legal";
-import { cleanup } from "./cleanup";
+import { cleanup, cleanupOperator } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
 import { MandateGatewayBase, authorize } from "./mandates/authorize";
@@ -24,6 +24,8 @@ import { secretsEnabled } from "./secrets/crypto";
 import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
+import { audit } from "./operator/audit";
+import { writeDailyStats } from "./operator/stats";
 
 const TURNSTILE = "https://challenges.cloudflare.com";
 // stem has no inline scripts. The per-response nonce is for Cloudflare's JavaScript Detections: the edge
@@ -257,8 +259,12 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
   ctx.waitUntil(
     (async () => {
       const db = (await createAuth(env, ctx).$context).adapter;
-      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)) };
+      // Daily totals first: they count rows the cleanup deletes.
+      await writeDailyStats(env).catch((e) => console.error("[stem] daily stats failed", e));
+      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)), ...(await cleanupOperator(env)) };
       console.log("[stem] cleanup", JSON.stringify(counts));
+      const done = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
+      await audit({ env, req: { header: () => undefined } }, { actor: "cron", action: "cleanup.run", targetType: "system", targetId: "-", summary: `Cleanup: ${done.join(", ") || "nothing to delete"}`, detail: counts });
       await phCapture(env, null, "cleanup_ran", counts);
     })().catch((e) => {
       console.error("[stem] cleanup failed", e);
