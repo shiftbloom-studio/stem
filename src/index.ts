@@ -70,7 +70,7 @@ app.use("*", async (c, next) => {
   h.set("strict-transport-security", "max-age=63072000; includeSubDomains; preload");
   h.set("x-content-type-options", "nosniff");
   h.set("x-frame-options", "DENY");
-  h.set("referrer-policy", "strict-origin-when-cross-origin");
+  if (!h.has("referrer-policy")) h.set("referrer-policy", "strict-origin-when-cross-origin");
   h.set("cross-origin-opener-policy", "same-origin");
   h.set("permissions-policy", "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()");
   if ((h.get("content-type") || "").startsWith("text/html")) h.set("content-security-policy", csp(cspNonce()));
