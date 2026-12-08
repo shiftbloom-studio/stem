@@ -49,6 +49,9 @@ const isOperator = (env: Env, headers?: Headers | null) => {
   return !!(v && env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32 && timingSafeEqual(v, env.OPERATOR_TOKEN));
 };
 
+/** Admin endpoints that get the synthetic operator session when a server-side call carries the operator token. */
+export const OPERATOR_ADMIN_PATHS = ["/admin/oauth2/create-client", "/admin/oauth2/update-client", "/oauth2/client/rotate-secret"];
+
 /** Better Auth endpoints that stem has no use for: passwords, email changes and social sign-in. */
 export const UNUSED_PATHS = [
   "/sign-up/email",
@@ -153,7 +156,7 @@ export function createAuth(env: Env, exec?: Exec) {
           if (s?.user.email) return { context: { query: { ...(ctx.query || {}), name: s.user.email } } };
           return;
         }
-        if (ctx.path !== "/admin/oauth2/create-client" || !isOperator(env, ctx.headers)) return;
+        if (!OPERATOR_ADMIN_PATHS.includes(ctx.path) || !isOperator(env, ctx.headers)) return;
         const now = new Date();
         ctx.context.session = {
           session: { id: "operator", token: "operator", userId: "operator", expiresAt: new Date(now.getTime() + 60_000), createdAt: now, updatedAt: now },
