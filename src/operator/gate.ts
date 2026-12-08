@@ -35,7 +35,8 @@ const page = (body: string, status: number) => new Response(body, { status, head
  *    redirect, so someone who signs in with an email code can't be bounced in a loop). POSTs do nothing.
  */
 export const operatorGate: MiddlewareHandler<OperatorApp> = async (c, next) => {
-  const notHere = () => page(notHerePage(c.env), 404);
+  // The app's own notFound handler (src/index.ts), so the answer is the same bytes and headers as for any unknown path.
+  const notHere = () => c.notFound();
   if (!operatorEmails(c.env).size) return notHere();
   const url = new URL(c.req.url);
   const auth = createAuth(c.env, c.executionCtx as never);
@@ -68,10 +69,13 @@ async function enterOnce(c: C, signedInAtMs: number) {
 
 const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-/** The hidden `_csrf` value of every form: an HMAC bound to the session. Stateless; changes with each sign-in. */
+const hmac = async (key: ArrayBuffer | Uint8Array, data: string) =>
+  crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), new TextEncoder().encode(data));
+
+/** The hidden `_csrf` value of every form: an HMAC bound to the session, under a key derived from the auth secret. Stateless; changes with each sign-in. */
 export async function csrfToken(env: Env, sessionId: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.BETTER_AUTH_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return b64u(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`operator-csrf:${sessionId}`)));
+  const key = await hmac(new TextEncoder().encode(env.BETTER_AUTH_SECRET), "stem-operator-csrf-v1");
+  return b64u(await hmac(key, sessionId));
 }
 
 /**
@@ -97,19 +101,19 @@ export const csrfRejected = (env: Env) => page(notHerePage(env, "Request refused
 // ---------- flash ----------
 
 export type FlashKind = "ok" | "err" | "info";
-const FLASH = "__Secure-stem.flash";
+const FLASH = "__Host-stem.flash";
 const KINDS = new Set<string>(["ok", "err", "info"]);
 
-/** A message for the next page, in a cookie that lives a minute and only goes to /operator. Never put ids or addresses in it. */
+/** A message for the next page, in a __Host- cookie (no Domain, so no sibling subdomain can set it) that lives a minute. Never put ids or addresses in it. */
 export function setFlash(c: C, kind: FlashKind, text: string) {
-  setCookie(c, FLASH, `${kind}:${text.slice(0, 200)}`, { path: "/operator", maxAge: 60, secure: true, httpOnly: true, sameSite: "Lax" });
+  setCookie(c, FLASH, `${kind}:${text.slice(0, 200)}`, { path: "/", maxAge: 60, secure: true, httpOnly: true, sameSite: "Lax" });
 }
 
 /** Reads the flash message and clears it. */
 export function takeFlash(c: C): { kind: FlashKind; text: string } | null {
   const raw = getCookie(c, FLASH);
   if (!raw) return null;
-  deleteCookie(c, FLASH, { path: "/operator", secure: true });
+  deleteCookie(c, FLASH, { path: "/", secure: true });
   const i = raw.indexOf(":");
   const kind = raw.slice(0, i);
   return i > 0 && KINDS.has(kind) ? { kind: kind as FlashKind, text: raw.slice(i + 1, i + 201) } : null;

@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import app from "../src/index";
+import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
 import { Browser, makeEnv as baseEnv, op, signIn, ctx, pending, ORIGIN, OPERATOR } from "./support";
 import { operatorEmails, isOperatorUser, csrfToken } from "../src/operator/gate";
@@ -113,8 +114,12 @@ describe("the gate", () => {
     await signIn(b, "someone@example.com");
     const r = await b.fetch("/operator");
     expect(r.status).toBe(404);
+    // Same builder as the app's own notFound: status, body and headers match an unknown path.
     const other = await b.fetch("/no-such-page");
     expect(await r.text()).toBe(await other.text());
+    // The CSP nonce differs per response; everything else is equal.
+    const keep = (h: Headers) => [...h].filter(([k]) => k !== "content-security-policy").sort();
+    expect(keep(r.headers)).toEqual(keep(other.headers));
     expect((await b.fetch("/operator", { method: "POST", body: form("x") })).status).toBe(404);
   });
 
@@ -212,15 +217,16 @@ describe("forms", () => {
     expect(r.status).toBe(303);
     expect(r.headers.get("location")).toBe("/operator");
     const cookie = r.headers.get("set-cookie")!;
-    expect(cookie).toMatch(/^__Secure-stem\.flash=/);
-    expect(cookie).toMatch(/Path=\/operator/i);
+    expect(cookie).toMatch(/^__Host-stem\.flash=/);
+    expect(cookie).toMatch(/Path=\/(;|$)/i);
+    expect(cookie).not.toMatch(/Domain=/i);
     expect(cookie).toMatch(/Max-Age=60/i);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/Secure/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
     const next = await b.fetch("/operator");
     expect(await next.text()).toContain("The form protection passed");
-    expect(next.headers.get("set-cookie")).toMatch(/__Secure-stem\.flash=;|Max-Age=0/i);
+    expect(next.headers.get("set-cookie")).toMatch(/__Host-stem\.flash=;|Max-Age=0/i);
     expect(await (await b.fetch("/operator")).text()).not.toContain("The form protection passed");
   });
 
@@ -298,6 +304,57 @@ describe("the audit log", () => {
     expect(JSON.stringify(data)).not.toContain("client_secret");
     expect(Number.isNaN(Date.parse(data[0].at))).toBe(false);
     expect(owner.id).toBeTruthy();
+  });
+
+  it("masks anything that looks like an email address in summary and detail", async () => {
+    const env = makeEnv();
+    const c = { env, req: { header: () => undefined } };
+    await audit(c, { actor: "token", action: "client.create", targetType: "client", targetId: "c9", summary: "Created client for app ops@example.com", detail: { app: "a.b@c.example", n: 1 } });
+    const [row] = rows<{ summary: string; detail: string }>(env, `select "summary", "detail" from "auditLog"`);
+    expect(row.summary).toBe("Created client for app [email]");
+    expect(JSON.parse(row.detail)).toEqual({ app: "[email]", n: 1 });
+  });
+
+  it("audits client updates and secret rotations made with the operator token, never the secret", async () => {
+    const env = makeEnv({ SEALED_APPS: "drop", PAIRWISE_SECRET: "p".repeat(40) });
+    const b = browser(env);
+    let { client_id } = (await (await op(b, "/clients", { app: "drop", name: "Drop", redirect_uris: ["https://drop.test/cb"] })).json()) as { client_id: string };
+    // Server-side, like the operator API calls Better Auth. Over HTTP these paths are not reachable at all.
+    const status = async (p: "update" | "rotate", headers: Headers, e = env) => {
+      const api = createAuth(e, ctx as never).api as unknown as Record<string, (o: unknown) => Promise<Response>>;
+      const body = p === "update" ? { client_id, update: { client_name: "Drop 2" } } : { client_id };
+      return (await api[p === "update" ? "adminUpdateOAuthClient" : "rotateClientSecret"]({ body, headers, asResponse: true })).status;
+    };
+    const acts = () => rows<{ action: string }>(env, `select "action" from "auditLog" where "action" in ('client.update', 'client.rotate_secret')`).length;
+    const hdr = (token?: string) => new Headers(token ? { "x-stem-operator": token } : {});
+
+    // No token, a wrong token, a token that is too short: no synthetic session.
+    for (const token of [undefined, "op_" + "y".repeat(40), "short"]) {
+      expect(await status("update", hdr(token))).toBe(401);
+      expect(await status("rotate", hdr(token))).toBe(401);
+    }
+    // A signed-in user without the token gets nothing either.
+    const user = browser(env);
+    await signIn(user, "someone@example.com");
+    const cookie = [...user.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    expect(await status("update", new Headers({ cookie }))).toBeGreaterThanOrEqual(401);
+    expect(await status("rotate", new Headers({ cookie }))).toBeGreaterThanOrEqual(401);
+    expect(acts()).toBe(0);
+    // A configured token shorter than 32 characters never counts, even when sent back exactly.
+    const tiny = makeEnv({ SEALED_APPS: "drop", PAIRWISE_SECRET: "p".repeat(40), OPERATOR_TOKEN: "tiny" });
+    expect(await status("rotate", hdr("tiny"), tiny)).toBe(401);
+
+    expect(await status("update", hdr(OPERATOR))).toBe(200);
+    expect(await status("rotate", hdr(OPERATOR))).toBe(200);
+    const log = rows<{ actor: string; action: string; targetType: string; targetId: string; detail: string | null }>(env, `select * from "auditLog" where "action" like 'client.%' and "action" <> 'client.create'`);
+    expect(log.map((x) => x.action).sort()).toEqual(["client.rotate_secret", "client.update"]);
+    for (const x of log) expect(x).toMatchObject({ actor: "token", targetType: "client", targetId: client_id });
+    expect(log.find((x) => x.action === "client.update")!.detail).toBe('{"fields":["client_name"]}');
+    expect(JSON.stringify(log)).not.toMatch(/client_secret|Drop 2/);
+    // A request that fails writes nothing.
+    client_id = "nope";
+    expect(await status("rotate", hdr(OPERATOR))).toBeGreaterThanOrEqual(400);
+    expect(acts()).toBe(2);
   });
 
   it("filters, pages with a cursor and refuses bad filters", async () => {
