@@ -7,14 +7,14 @@ import { overviewPage } from "./pages";
 
 export function operatorRoutes() {
   const op = new Hono<OperatorApp>();
-  op.use("*", operatorGate);
-  // Mutations are limited per IP like the APIs, before they do anything.
+  // Mutations are limited per IP like the APIs, before the gate looks up any session.
   op.use("*", async (c, next) => {
     if (c.req.method !== "GET" && c.env.API_RL && !(await c.env.API_RL.limit({ key: c.req.header("cf-connecting-ip") || "unknown" })).success) {
       return c.text("Too many requests. Wait a minute, then try again.", 429);
     }
     await next();
   });
+  op.use("*", operatorGate);
 
   op.get("/", async (c) => {
     const o = c.get("operator");
