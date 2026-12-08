@@ -18,6 +18,7 @@ import { mandates } from "./mandates/plugin";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
+import { operatorActions } from "./operator/audit";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
 export const SCOPES: string[] = ["openid", "profile", "email", "offline_access", "orgs"];
@@ -165,7 +166,7 @@ export function createAuth(env: Env, exec?: Exec) {
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET!, endpoints: ["/email-otp/send-verification-otp"], allowedHostnames: [url.hostname] })]
         : []),
       emailLimits(),
-      accountTools((user) => exportSecrets(env, user.id)),
+      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
       mandates(env),
       coarseSessions(env),

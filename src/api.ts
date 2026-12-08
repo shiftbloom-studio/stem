@@ -15,6 +15,7 @@ import { timingSafeEqual } from "./util";
 import { chunks, isStemTeam } from "./claims";
 import { gatewayOf } from "./gateway";
 import { setPrimaryTeam } from "./account";
+import { audit, listAudit, auditFilterError, type AuditRow } from "./operator/audit";
 import { isSealedApp, sealedEnabled, sealedScopes } from "./sealed";
 
 type Vars = { auth: Auth; app: string; clientId: string };
@@ -158,6 +159,7 @@ export function apiRoutes() {
         ...(sealedClient || {}),
       },
     });
+    await audit(c, { actor: "token", action: "client.create", targetType: "client", targetId: String((created as { client_id?: unknown }).client_id ?? "-"), summary: `Created client for app ${b.app}`, detail: { app: b.app, sealed, resources: resources.length } });
     return c.json(created, 201);
   });
 
@@ -179,6 +181,7 @@ export function apiRoutes() {
       const m = await db.create<Record<string, unknown>, Member>({ model: "member", data: { organizationId: org.id, userId: owner.id, role: "owner", createdAt: new Date() } });
       if (b.owner_primary === true) await makePrimary(c, m);
     }
+    await audit(c, { actor: "token", action: "org.create", targetType: "org", targetId: org.id, summary: `Created ${b.app ? `team for app ${b.app}` : "stem-wide team"}`, detail: { app: b.app || null, owner: !!owner, primary: b.owner_primary === true } });
     return c.json({ ...orgOut(org), owner: owner ? userOut(owner) : null }, 201);
   });
 
@@ -195,9 +198,15 @@ export function apiRoutes() {
     const where = [{ field: "organizationId", value: org.id }, { field: "userId", value: user.id }];
     let m = await db.findOne<Member>({ model: "member", where });
     const created = !m;
+    const roleChanged = !!m && m.role !== b.role;
     if (!m) m = await db.create<Record<string, unknown>, Member>({ model: "member", data: { organizationId: org.id, userId: user.id, role: b.role, createdAt: new Date() } });
-    else if (m.role !== b.role) m = (await db.update<Member>({ model: "member", where, update: { role: b.role } })) || m;
+    else if (roleChanged) m = (await db.update<Member>({ model: "member", where, update: { role: b.role } })) || m;
     if (b.primary === true) await makePrimary(c, m);
+    if (created || roleChanged || b.primary === true) {
+      const who = `person ${user.id.slice(0, 8)}…`;
+      const [action, summary] = created ? ["org.member.add", `Added ${who} as ${b.role}`] : roleChanged ? ["org.member.role", `Changed role to ${b.role} for ${who}`] : ["org.member.primary", `Made this the primary team of ${who}`];
+      await audit(c, { actor: "token", action, targetType: "org", targetId: org.id, summary, detail: { user_id: user.id, role: b.role, primary: b.primary === true } });
+    }
     const now = await db.findOne<Member>({ model: "member", where });
     return c.json({ organization_id: org.id, user_id: user.id, role: now?.role || m.role, primary: !!now?.isPrimary, user: userOut(user) }, created ? 201 : 200);
   });
@@ -207,6 +216,17 @@ export function apiRoutes() {
     const where = app ? [{ field: "app", value: app }] : [];
     const orgs = await (await adapter(c)).findMany<Org>({ model: "organization", where, limit: 200, sortBy: { field: "createdAt", direction: "asc" } });
     return c.json({ data: orgs.map(orgOut) });
+  });
+
+  /** The audit log, newest first, with the filters of the dashboard's Activity page. `next` is the cursor for `before`. */
+  op.get("/audit", async (c) => {
+    const q = c.req.query();
+    const filter = { action: q.action, type: q.type, actor: q.actor, target: q.target, from: q.from, to: q.to, before: q.before, limit: q.limit ? Number(q.limit) : undefined };
+    const bad = auditFilterError(filter);
+    if (bad) return err(c, 400, "invalid_request", bad);
+    const { rows, next } = await listAudit(c.env, filter);
+    const out = (r: AuditRow) => ({ id: r.id, at: new Date(r.at).toISOString(), actor: r.actor, action: r.action, target_type: r.targetType, target_id: r.targetId, summary: r.summary, request_id: r.requestId, detail: r.detail });
+    return c.json({ data: rows.map(out), next });
   });
 
   api.route("/operator", op);
