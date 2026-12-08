@@ -59,6 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
+| `src/config.ts` | `validateEnv`: checks the variables and secrets once; a wrong one makes `src/index.ts` answer 503. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |
 | `src/ui/` | Server-rendered pages and the privacy policy and imprint in English and German. |
 | `src/mandates/` | Mandates: the `mandates()` plugin, the verifier apps run, the `Mandate` Durable Object and the `MandateGateway` entrypoint. |
@@ -113,6 +114,8 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 | `NOTIFY_NEW_PASSKEY` | Optional. `true` emails people whenever a passkey is added to their account, except for the first passkey right after sign-up. |
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
+
+If a variable is wrong (a `STEM_URL` that isn't an https origin, a secret under 32 characters, `EMAIL_FROM` without the `EMAIL` binding, malformed JSON in `LEGAL` or `MANDATE_APPS`, and so on), stem doesn't half work: the API and discovery answer `503 {"error":"misconfigured"}`, pages show a plain "temporarily unavailable" page, and `/health` answers `503`. Nothing about the cause goes to visitors. The first request in each Worker instance writes one `[stem] misconfigured` line to the Worker logs with the variable names and the rules that failed, never their values. Fix the variable and deploy again.
 
 If you fork, point `SOURCE_URL` in `src/ui/layout.ts` at your repository (footer source link).
 
