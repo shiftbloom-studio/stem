@@ -18,7 +18,7 @@ import { mandates } from "./mandates/plugin";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
-import { operatorActions } from "./operator/audit";
+import { operatorActions, audit } from "./operator/audit";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
 export const SCOPES: string[] = ["openid", "profile", "email", "offline_access", "orgs"];
@@ -51,6 +51,8 @@ const isOperator = (env: Env, headers?: Headers | null) => {
 
 /** Admin endpoints that get the synthetic operator session when a server-side call carries the operator token. */
 export const OPERATOR_ADMIN_PATHS = ["/admin/oauth2/create-client", "/admin/oauth2/update-client", "/oauth2/client/rotate-secret"];
+/** Of those, the ones audited here. create-client is audited by the operator API, which knows the app. */
+const OPERATOR_AUDITED: Record<string, string> = { "/admin/oauth2/update-client": "client.update", "/oauth2/client/rotate-secret": "client.rotate_secret" };
 
 /** Better Auth endpoints that stem has no use for: passwords, email changes and social sign-in. */
 export const UNUSED_PATHS = [
@@ -143,6 +145,14 @@ export function createAuth(env: Env, exec?: Exec) {
       database: { generateId: () => crypto.randomUUID() },
     },
     hooks: {
+      // Client changes the operator API makes (the synthetic session below) are audited once they went through.
+      after: createAuthMiddleware(async (ctx) => {
+        const action = OPERATOR_AUDITED[ctx.path];
+        if (!action || !isOperator(env, ctx.headers) || ctx.context.returned instanceof Error) return;
+        const id = String((ctx.body as { client_id?: unknown } | undefined)?.client_id ?? "-");
+        const update = (ctx.body as { update?: Record<string, unknown> } | undefined)?.update;
+        await audit({ env, req: { header: (n) => ctx.headers?.get(n) ?? undefined } }, { actor: "token", action, targetType: "client", targetId: id, summary: action === "client.update" ? "Updated client" : "Rotated client secret", detail: update ? { fields: Object.keys(update) } : undefined });
+      }),
       // The operator API registers clients through Better Auth's admin endpoint, which wants a session.
       // It gets a synthetic operator session, only for server-side calls that carry the operator token.
       before: createAuthMiddleware(async (ctx) => {
