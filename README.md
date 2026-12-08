@@ -59,7 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
-| `src/config.ts` | `validateEnv`: checks the variables and secrets once; a wrong one makes `src/index.ts` answer 503. |
+| `src/config.ts` | `validateEnv`: checks the variables and secrets once. A fatal mistake (`STEM_URL`, `BETTER_AUTH_SECRET`, the email pair) makes `src/index.ts` answer 503; other wrong variables only log a warning and switch their feature off. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |
 | `src/ui/` | Server-rendered pages and the privacy policy and imprint in English and German. |
 | `src/mandates/` | Mandates: the `mandates()` plugin, the verifier apps run, the `Mandate` Durable Object and the `MandateGateway` entrypoint. |
