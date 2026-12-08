@@ -10,6 +10,7 @@
 // One key per statement and UTC day. Today's key signs; apps accept today's and yesterday's, so a pass
 // lives for one to two days and lists of spent passes stay short.
 import type { Env } from "../env";
+import { query } from "../db";
 import { b64u, unb64u, blindSign, loadPrivateKey, generateTokenKey, sha256, type PrivateKey } from "./rsa";
 
 /** The only statement so far: "signed in at stem, within today's allowance". */
@@ -30,14 +31,6 @@ export const perDay = (env: Env) => {
 };
 export const epochOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const epochStart = (epoch: string) => Date.parse(`${epoch}T00:00:00Z`);
-
-// ---------- SQL on D1 (and node:sqlite in tests) ----------
-
-type Db = D1Database | { prepare(q: string): { all(...p: unknown[]): unknown[] } };
-export async function query<T>(db: Db, q: string, ...params: (string | number | null)[]): Promise<T[]> {
-  if ("batch" in db) return (await (db as D1Database).prepare(q).bind(...params).all<T>()).results;
-  return (db as { prepare(q: string): { all(...p: unknown[]): unknown[] } }).prepare(q).all(...params) as T[];
-}
 
 // ---------- keys ----------
 

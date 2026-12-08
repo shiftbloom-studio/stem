@@ -13,7 +13,7 @@ import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import type { Env } from "../env";
 import type { Mail } from "../email";
 import { secretSharedMail } from "../email";
-import { query } from "../passes/issuer";
+import { query } from "../db";
 import { b64u } from "../passes/rsa";
 import { coarseIp } from "../sealed";
 import { keyring, open, seal, secretsEnabled } from "./crypto";
