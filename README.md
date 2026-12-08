@@ -69,7 +69,7 @@ Storage is one D1 database, plus one SQLite-backed Durable Object per mandate. E
 
 ## Privacy and GDPR
 
-stem stores what signing in needs and deletes the rest. A daily cron (`src/cleanup.ts`) removes expired sessions, code hashes a day after they expire, per-IP and per-address counters, expired app tokens, invitations 90 days after they expire, and unconfirmed accounts that belong to no team after 30 days. People can download everything stem holds about them from their account page, remove an app's access, and delete their account. The privacy policy in `src/ui/legal.ts` (English and German) describes exactly this; if you change a period, change both.
+stem stores what signing in needs and deletes the rest. A daily cron (`src/cleanup.ts`) removes expired sessions, code hashes a day after they expire, per-IP and per-address counters, expired app tokens, invitations 90 days after they expire, and unconfirmed accounts that belong to no team after 30 days. Actions an operator takes on an account from the dashboard (ending a session, removing a passkey, exporting or deleting the account) are recorded with the account's id for 180 days, then deleted (`AUDIT_DAYS`); the record holds no email or IP address and is part of the person's download. People can download everything stem holds about them from their account page, remove an app's access, and delete their account. The privacy policy in `src/ui/legal.ts` (English and German) describes exactly this; if you change a period, change both.
 
 Together this covers the GDPR rights that matter for a sign-in service: access and portability (the JSON export), erasure (account deletion, which also removes the person's sessions, passkeys and team memberships) and storage limitation (the cleanup cron).
 
