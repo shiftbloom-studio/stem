@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { oauthProviderOpenIdConfigMetadata, oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import type { Env } from "./env";
 import { createAuth, type Exec } from "./auth";
+import { validateEnv, type Validation } from "./config";
 import { apiRoutes } from "./api";
 import { handleFonts } from "./assets";
 import { faviconSvg } from "./bloom";
@@ -58,8 +59,13 @@ const ui = (env: Env): Ui => ({
   secrets: secretsEnabled(env),
 });
 
+// Shown when the deployment is misconfigured and after unhandled errors. Needs nothing from env: with a broken
+// STEM_URL even the normal pages can't be built.
+const STATIC_UI: Ui = { legal: false, turnstileSiteKey: null, origin: "" };
 const html = (body: string, status = 200, cache = "no-store") =>
   new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache } });
+
+const unavailable = (title: string, text: string, label: string, status: 500 | 503) => html(messagePage(STATIC_UI, title, text, label), status);
 
 // Security headers on everything.
 app.use("*", async (c, next) => {
@@ -76,6 +82,27 @@ app.use("*", async (c, next) => {
   if ((h.get("content-type") || "").startsWith("text/html")) h.set("content-security-policy", csp(cspNonce()));
   const p = new URL(c.req.url).pathname;
   if (!(p === "/" || p === "/robots.txt" || p === "/favicon.svg" || p.startsWith("/assets/") || LEGAL_PATHS[p])) h.set("x-robots-tag", "noindex, nofollow");
+});
+
+// Misconfiguration guard (src/config.ts): with a wrong variable nothing works reliably, so say so plainly.
+// Answers carry no detail; the variable names and rules go to the log once per isolate.
+let reported = false;
+function report(v: Validation) {
+  if (reported) return;
+  reported = true;
+  if (!v.ok) console.error("[stem] misconfigured", JSON.stringify({ errors: v.errors, warnings: v.warnings }));
+  else if (v.warnings.length) console.warn("[stem] config warnings", JSON.stringify({ warnings: v.warnings }));
+}
+app.use("*", async (c, next) => {
+  const v = validateEnv(c.env);
+  report(v);
+  if (v.ok) return next();
+  const p = c.req.path;
+  // Static answers that need no configuration still work: robots, the icon and the font proxy for the page below.
+  if (p === "/robots.txt" || p === "/favicon.svg" || p === "/favicon.ico" || p.startsWith("/assets/")) return next();
+  if (p === "/health") return c.json({ ok: false }, 503);
+  if (p.startsWith("/api/") || p.startsWith("/.well-known/")) return c.json({ error: "misconfigured" }, 503);
+  return unavailable("Temporarily unavailable", "stem isn't set up correctly right now. Please try again later.", "unavailable", 503);
 });
 
 app.get("/robots.txt", () => new Response(robotsTxt(), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } }));
@@ -247,9 +274,10 @@ const routeOf = (p: string) => p.replace(/\/[0-9a-f-]{36}(?=\/|$)/gi, "/:id").re
 
 app.notFound((c) => html(messagePage(ui(c.env), "Not here", "This page doesn't exist. Maybe the link is old or has a typo."), 404));
 app.onError((e, c) => {
-  console.error("[stem] unhandled", e);
+  // No env here: this must work even when env is what broke.
+  console.error("[stem] unhandled", JSON.stringify({ err: e instanceof Error ? e.stack || e.message : String(e), path: routeOf(c.req.path), ray: c.req.header("cf-ray") || null }));
   void phException(c.env, c.executionCtx as never, e, { path: routeOf(c.req.path) });
-  return c.req.path.startsWith("/api/") ? c.json({ error: "server_error" }, 500) : html(messagePage(ui(c.env), "Something broke", "That's on us. Try again in a moment.", "error"), 500);
+  return c.req.path.startsWith("/api/") ? c.json({ error: "server_error" }, 500) : unavailable("Something broke", "That's on us. Try again in a moment.", "error", 500);
 });
 
 /** Daily: delete expired sessions, codes, counters, tokens and invitations (see src/cleanup.ts). */
