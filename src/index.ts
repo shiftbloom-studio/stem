@@ -143,7 +143,9 @@ async function session(env: Env, req: Request, exec: Exec) {
 app.get("/sign-in", async (c) => {
   const url = new URL(c.req.url);
   const oauth = url.searchParams.has("client_id") && url.searchParams.has("sig");
-  if (!oauth && (await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect(safeNext(url.searchParams.get("next")), 302);
+  // A request for a fresh sign-in (prompt=login) is the one case where a signed-in person still sees this page.
+  const again = wantsStepUp(url.searchParams);
+  if (!oauth && !again && (await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect(safeNext(url.searchParams.get("next")), 302);
   let clientName: string | null = null;
   const clientId = url.searchParams.get("client_id");
   if (clientId) {
@@ -151,10 +153,10 @@ app.get("/sign-in", async (c) => {
     const client = await ctx.adapter.findOne<{ name?: string }>({ model: "oauthClient", where: [{ field: "clientId", value: clientId }] });
     clientName = client?.name || null;
   }
-  // The app asked the person to sign in again (prompt=login, max_age or a passkey acr_values).
+  // An app, or stem's own operator dashboard, asked the person to sign in again (prompt=login, max_age or a passkey acr_values).
   // If they're signed in here and have a passkey, offer it first. The email code stays as fallback.
   let stepUp: StepUp | null = null;
-  if (oauth && wantsStepUp(url.searchParams)) {
+  if (again) {
     const s = await session(c.env, c.req.raw, c.executionCtx as never);
     if (s) {
       const ctx = await createAuth(c.env, c.executionCtx as never).$context;
