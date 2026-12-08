@@ -24,6 +24,7 @@ import { secretsEnabled } from "./secrets/crypto";
 import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
+import { operatorRoutes } from "./operator/routes";
 import { audit } from "./operator/audit";
 import { writeDailyStats } from "./operator/stats";
 
@@ -170,6 +171,9 @@ app.get("/account", async (c) => {
   if (!(await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect("/sign-in?next=%2Faccount", 302);
   return html(accountPage(ui(c.env)));
 });
+
+// The operator dashboard: behind its own gate (src/operator/gate.ts), 404 unless OPERATORS is set.
+app.route("/operator", operatorRoutes());
 
 app.get("/consent", async (c) => {
   const url = new URL(c.req.url);
