@@ -115,7 +115,7 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
 
-If a variable is wrong (a `STEM_URL` that isn't an https origin, a secret under 32 characters, `EMAIL_FROM` without the `EMAIL` binding, malformed JSON in `LEGAL` or `MANDATE_APPS`, and so on), stem doesn't half work: the API and discovery answer `503 {"error":"misconfigured"}`, pages show a plain "temporarily unavailable" page, and `/health` answers `503`. Nothing about the cause goes to visitors. The first request in each Worker instance writes one `[stem] misconfigured` line to the Worker logs with the variable names and the rules that failed, never their values. Fix the variable and deploy again.
+Three mistakes stop stem from starting: a missing or invalid `STEM_URL` (it must be an https URL, http only for localhost), a `BETTER_AUTH_SECRET` under 32 characters, and `EMAIL_FROM` without the `EMAIL` binding or the reverse. Then the API and discovery answer `503 {"error":"misconfigured"}`, pages show a plain "temporarily unavailable" page and `/health` answers `503`. Every other wrong optional variable logs a warning and leaves its feature off or at its default. The first request in each Worker instance writes one `[stem] misconfigured` (or `[stem] config warnings`) line to the Worker logs with variable names and rules, never values. Fix the variable and deploy again.
 
 If you fork, point `SOURCE_URL` in `src/ui/layout.ts` at your repository (footer source link).
 
