@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { oauthProviderOpenIdConfigMetadata, oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import type { Env } from "./env";
 import { createAuth, type Exec } from "./auth";
+import { APIError } from "better-auth/api";
 import { validateEnv, type Validation } from "./config";
 import { apiRoutes } from "./api";
 import { handleFonts } from "./assets";
@@ -159,8 +160,11 @@ app.get("/", (c) => html(landingPage(ui(c.env)), 200, "public, max-age=300"));
 async function session(env: Env, req: Request, exec: Exec) {
   try {
     return await createAuth(env, exec).api.getSession({ headers: req.headers });
-  } catch {
-    return null;
+  } catch (e) {
+    // No or invalid session: Better Auth returns null, or throws a 4xx APIError (e.g. the session was deleted
+    // while refreshing). Anything else is an outage (D1, adapter) and must not look like "signed out".
+    if (e instanceof APIError && e.statusCode < 500) return null;
+    throw e;
   }
 }
 
