@@ -21,6 +21,7 @@ const OPTIONAL = {
   PASS_ORIGINS: "App pages that may fetch passes, comma separated origins",
   SEALED_APPS: "Sealed apps, comma separated app ids (docs/sealed-apps.md; also set the PAIRWISE_SECRET secret)",
   NOTIFY_NEW_PASSKEY: "\"true\" emails people whenever a passkey is added to their account",
+  SIGNING_ALG: "Token signature algorithm: empty/EdDSA or ML-DSA-65; a comma list publishes the others too (first one signs)",
 };
 
 const example = process.argv.includes("--example");
@@ -47,6 +48,15 @@ if (missing.length) {
 if (!/^[a-z0-9.-]+$/i.test(env.STEM_HOSTNAME)) {
   console.error("STEM_HOSTNAME must be a bare hostname, without https:// or a path.");
   process.exit(1);
+}
+
+const signing = (env.SIGNING_ALG || "").trim();
+if (signing) {
+  const parts = signing.split(",").map((s) => s.trim());
+  if (parts.some((p) => !["EdDSA", "ML-DSA-65"].includes(p)) || new Set(parts).size !== parts.length) {
+    console.error(`SIGNING_ALG must be empty, EdDSA, ML-DSA-65 or a comma list of those without duplicates (got "${signing}"). A wrong value at runtime stops every /api/auth route.`);
+    process.exit(1);
+  }
 }
 
 const json = (v) => JSON.stringify(v ?? "").slice(1, -1);

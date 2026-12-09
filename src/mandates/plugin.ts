@@ -10,7 +10,8 @@ import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
 import { jwtVerify, EmbeddedJWK, calculateJwkThumbprint, decodeProtectedHeader, type JWK } from "jose";
 import type { Env } from "../env";
 import { pairwiseSecret } from "../sealed";
-import { MANDATE_TYP, parseRights, rootChallenge, verifyHumanProof, b64u, type Right, type Budget, type HumanProof } from "./verify";
+import { signingAlgs } from "../signing";
+import { MANDATE_TYP, ML_DSA, MandateError, parseRights, rootChallenge, verifyHumanProof, b64u, type Right, type Budget, type HumanProof } from "./verify";
 
 export const REQUEST_TYP = "mandate-request+jwt";
 /** How long a person has to approve a request. */
@@ -126,16 +127,55 @@ async function pairwiseHosts(db: Db): Promise<Set<string>> {
   return hosts;
 }
 
+/** A passkey whose key stem can't put into a mandate: an unknown key type, or ML-DSA on a runtime without it. */
+export class UnsupportedPasskey extends Error {}
+const UNSUPPORTED = "This passkey can't sign mandates yet. Use another passkey.";
+
+/** COSE algorithm ids of ML-DSA (COSE label 3 of an AKP key). */
+const COSE_ML_DSA: Record<number, (typeof ML_DSA)[number]> = { [-48]: "ML-DSA-44", [-49]: "ML-DSA-65", [-50]: "ML-DSA-87" };
+
 /** COSE public key (as Better Auth stores it, base64) → JWK, for the human proof inside the token. */
 export function coseToJwk(stored: string): JWK {
-  // COSE_Key (RFC 9052): 1 kty, -1 crv or n, -2 x or e, -3 y. kty 2 = EC2, 1 = OKP, 3 = RSA.
-  const key = decodeCredentialPublicKey(Uint8Array.from(atob(stored), (c) => c.charCodeAt(0))) as unknown as Map<number, unknown>;
-  const bytes = (k: number) => b64u(key.get(k) as Uint8Array);
-  const kty = key.get(1), crv = key.get(-1);
-  if (kty === 2 && crv === 1) return { kty: "EC", crv: "P-256", x: bytes(-2), y: bytes(-3) };
-  if (kty === 1 && crv === 6) return { kty: "OKP", crv: "Ed25519", x: bytes(-2) };
-  if (kty === 3) return { kty: "RSA", n: bytes(-1), e: bytes(-2) };
-  throw new Error("unsupported passkey key type");
+  // COSE_Key (RFC 9052): 1 kty, 3 alg, -1 crv or n or pub, -2 x or e, -3 y. kty 2 = EC2, 1 = OKP, 3 = RSA, 7 = AKP (ML-DSA).
+  let key: Map<number, unknown>;
+  try {
+    key = decodeCredentialPublicKey(Uint8Array.from(atob(stored), (c) => c.charCodeAt(0))) as unknown as Map<number, unknown>;
+  } catch {
+    throw new UnsupportedPasskey("passkey key is not a COSE key");
+  }
+  const bytes = (k: number) => {
+    const v = key.get(k);
+    if (!(v instanceof Uint8Array)) throw new UnsupportedPasskey(`passkey key lacks COSE label ${k}`);
+    return b64u(v);
+  };
+  const kty = key.get(1), crv = key.get(-1), alg = key.get(3);
+  // The alg label must match the key type: registration (SimpleWebAuthn) refuses keys without a numeric alg, so every
+  // stored key has one. An RSA key with PS256 (-37) would otherwise be offered and then fail as a wrong signature.
+  if (kty === 2 && crv === 1 && alg === -7) return { kty: "EC", crv: "P-256", x: bytes(-2), y: bytes(-3) };
+  if (kty === 1 && crv === 6 && alg === -8) return { kty: "OKP", crv: "Ed25519", x: bytes(-2) };
+  if (kty === 3 && alg === -257) return { kty: "RSA", n: bytes(-1), e: bytes(-2) };
+  if (kty === 7 && typeof alg === "number" && COSE_ML_DSA[alg]) return { kty: "AKP", alg: COSE_ML_DSA[alg], pub: bytes(-1) };
+  throw new UnsupportedPasskey("unsupported passkey key type");
+}
+
+/** ML-DSA parameter sets this isolate has imported a passkey key for. Only a successful import counts; failures are
+ * not remembered, so one malformed key can't mark an algorithm unusable for the others. */
+const mlDsaSupported = new Set<string>();
+/** Tests only: forget what this isolate learned about ML-DSA support. */
+export const resetMlDsaSupport = () => mlDsaSupported.clear();
+
+/** The passkey's key as a JWK, if this runtime can verify it: ML-DSA needs WebCrypto support (on Workers the
+ * webcrypto_modern_algorithms flag). Any import error means not supported. Throws UnsupportedPasskey otherwise. */
+async function mandateKey(stored: string): Promise<JWK> {
+  const jwk = coseToJwk(stored);
+  if (jwk.kty !== "AKP") return jwk;
+  const alg = jwk.alg as string;
+  if (!mlDsaSupported.has(alg)) {
+    const ok = await crypto.subtle.importKey("jwk", jwk as JsonWebKey, { name: alg }, false, ["verify"]).then(() => true, () => false);
+    if (!ok) throw new UnsupportedPasskey(`this runtime can't verify ${alg} passkeys`);
+    mlDsaSupported.add(alg);
+  }
+  return jwk;
 }
 
 const mandateObject = (env: Env, id: string) => env.MANDATE!.get(env.MANDATE!.idFromName(id));
@@ -232,6 +272,9 @@ export const mandates = (env: Env) =>
         const row = await pendingRequest(db, (ctx.body as { request_id?: unknown })?.request_id, user.id);
         const passkeys = await db.findMany<PasskeyRow>({ model: "passkey", where: [{ field: "userId", value: user.id }], limit: 50 });
         if (!passkeys.length) throw bad("Add a passkey to your account first. A mandate is signed with one.", "NO_PASSKEY");
+        // Offer only passkeys whose signature can go into a mandate here.
+        const usable = (await Promise.all(passkeys.map((p) => mandateKey(p.publicKey).then(() => p, () => null)))).filter((p): p is PasskeyRow => !!p);
+        if (!usable.length) throw bad("Your passkeys can't sign mandates yet. Add another passkey, for example on another device.", "UNSUPPORTED_PASSKEY");
         const terms = JSON.parse(row.terms) as RequestTerms;
         const now = Math.floor(Date.now() / 1000);
         const origin = new URL(env.STEM_URL).origin;
@@ -255,7 +298,7 @@ export const mandates = (env: Env) =>
           publicKey: {
             challenge: await rootChallenge(core),
             rpId: new URL(env.STEM_URL).hostname,
-            allowCredentials: passkeys.map((p) => ({ id: p.credentialID, type: "public-key", transports: p.transports ? p.transports.split(",") : undefined })),
+            allowCredentials: usable.map((p) => ({ id: p.credentialID, type: "public-key", transports: p.transports ? p.transports.split(",") : undefined })),
             userVerification: "required",
             timeout: 120_000,
           },
@@ -275,6 +318,10 @@ export const mandates = (env: Env) =>
         if (!credentialId || !resp?.response) throw bad("response is the passkey assertion");
         const pk = await db.findOne<PasskeyRow>({ model: "passkey", where: [{ field: "credentialID", value: credentialId }] });
         if (!pk || pk.userId !== user.id) throw bad("That passkey isn't on your account.", "PASSKEY_NOT_FOUND");
+        const jwk = await mandateKey(pk.publicKey).catch((e) => {
+          if (e instanceof UnsupportedPasskey) throw bad(UNSUPPORTED, "UNSUPPORTED_PASSKEY");
+          throw e;
+        });
         const challenge = await rootChallenge(core);
         const origin = new URL(env.STEM_URL).origin;
         const rpId = new URL(env.STEM_URL).hostname;
@@ -289,13 +336,20 @@ export const mandates = (env: Env) =>
         if (!v.verified || !v.authenticationInfo) throw bad("The passkey didn't sign this mandate.", "SIGNATURE_INVALID");
         await db.update({ model: "passkey", where: [{ field: "id", value: pk.id }], update: { counter: v.authenticationInfo.newCounter } });
         const a = resp.response as { authenticatorData: string; clientDataJSON: string; signature: string };
-        const hp: HumanProof = { id: credentialId, jwk: coseToJwk(pk.publicKey), authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, signature: a.signature };
+        const hp: HumanProof = { id: credentialId, jwk, authenticatorData: a.authenticatorData, clientDataJSON: a.clientDataJSON, signature: a.signature };
         // The same check every app runs. If stem's own verifier refuses, nobody gets a token.
         await verifyHumanProof(hp, challenge, origin, rpId).catch((e) => {
+          if (e instanceof MandateError && e.code === "unsupported_passkey") throw bad(UNSUPPORTED, "UNSUPPORTED_PASSKEY");
           throw bad(`The passkey proof doesn't verify: ${(e as Error).message}`, "SIGNATURE_INVALID");
         });
         const jwtPlugin = ctx.context.getPlugin("jwt") as { options?: unknown } | null;
         const token = await signJWT(ctx as never, { options: jwtPlugin?.options as never, payload: { ...core, hp } as never, header: { typ: MANDATE_TYP } as never });
+        // Fail closed: a root signed with anything but the configured signer never leaves stem.
+        const signedWith = decodeProtectedHeader(token).alg;
+        if (signedWith !== signingAlgs(env)[0]) {
+          console.error(`[stem] mandate root signed with ${signedWith}, SIGNING_ALG says ${signingAlgs(env)[0]}`);
+          throw new APIError("SERVICE_UNAVAILABLE", { message: "Token signing is not available right now." });
+        }
         const terms = JSON.parse(row.terms) as RequestTerms;
         await db.create({
           model: "mandate",

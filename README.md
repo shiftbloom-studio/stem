@@ -59,6 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
+| `src/config.ts` | `validateEnv`: checks the variables and secrets once. A fatal mistake (`STEM_URL`, `BETTER_AUTH_SECRET`, the email pair) makes `src/index.ts` answer 503; other wrong variables only log a warning and switch their feature off. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |
 | `src/ui/` | Server-rendered pages and the privacy policy and imprint in English and German. |
 | `src/mandates/` | Mandates: the `mandates()` plugin, the verifier apps run, the `Mandate` Durable Object and the `MandateGateway` entrypoint. |
@@ -98,6 +99,8 @@ npx wrangler secret put SECRETS_KEK         # optional, 32 random bytes base64: 
 npm run deploy
 ```
 
+**Upgrading Better Auth to 1.8 (beta).** Migration `0008_better_auth_1_8.sql` adds columns the new OAuth provider reads on every token request. Run `npm run db:migrate` *before* you deploy this version. Older code keeps working with the new columns, so the order is safe to repeat or roll back.
+
 Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 
 | Setting | Meaning |
@@ -114,6 +117,8 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
 
+Three mistakes stop stem from starting: a missing or invalid `STEM_URL` (it must be an https URL, http only for localhost), a `BETTER_AUTH_SECRET` under 32 characters, and `EMAIL_FROM` without the `EMAIL` binding or the reverse. Then the API and discovery answer `503 {"error":"misconfigured"}`, pages show a plain "temporarily unavailable" page and `/health` answers `503`. Every other wrong optional variable logs a warning and leaves its feature off or at its default. The first request in each Worker instance writes one `[stem] misconfigured` (or `[stem] config warnings`) line to the Worker logs with variable names and rules, never values. Fix the variable and deploy again.
+
 If you fork, point `SOURCE_URL` in `src/ui/layout.ts` at your repository (footer source link).
 
 Register an app and create its first team with the operator API, as shown in [docs/integration.md](docs/integration.md).
@@ -126,16 +131,32 @@ With the `POSTHOG_KEY` secret (a PostHog project token, `phc_...`), the Worker s
 
 stem.shiftbloom.studio deploys with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) on every push to `main`, and no API token is stored on GitHub. Connect the repository to the Worker in the Cloudflare dashboard (Settings > Build), use `npm ci` as the build command and `npm run deploy` as the deploy command, and add the settings above as build variables. The build picks up Node 26 from `.node-version`.
 
+If you host stem yourself, `npm ci` is the minimal build command. To stop a push that fails the checks from deploying, use `npm ci && npm run check` instead. The cost: every build runs the typecheck, the Node and workerd tests and the dry-run build. Measured on a laptop, both test lanes take about 7 s warm and about 17 s on a cold first run, plus the typecheck and the dry-run build. The workerd lane runs inside the build too, so the build needs the Linux workerd binary from the optional platform packages.
+
+GitHub Actions runs the same check, plus a bundle-size budget and `npm audit`, on every pull request and every push to `main`. It never deploys.
+
 ## Development
 
 ```sh
 cp .dev.vars.example .dev.vars
 npm run db:migrate:local
 npm run dev          # codes are printed to the console
-npm run check        # typecheck, tests, bundle
+npm run check        # typecheck, tests (Node and workerd), bundle
+npm run check:size   # size budgets, after a build
 ```
 
 Node 26 or newer.
+
+### Tests
+
+`npm test` runs two vitest projects (see `vitest.config.ts`):
+
+- **node** (`test/*.test.ts`): the default lane. The Worker runs in Node on `node:sqlite`, with stand-ins for D1, the Durable Object and the other bindings (`test/support.ts`). Fast, and it covers almost everything. New tests go here.
+- **workerd** (`test/workerd/*.test.ts`): a few tests inside the real Workers runtime, through [`@cloudflare/vitest-plugin`](https://developers.cloudflare.com/workers/testing/vitest-integration/) and Miniflare. They use the bindings from the example config that `npm run dev` renders (`wrangler.local.jsonc`): D1 with the repo's migrations applied, the `Mandate` Durable Object, `ASSETS`, the rate limiters and service bindings to the gateway. Everything is local. Nothing talks to a Cloudflare account.
+
+Put a test in the workerd lane only when Node cannot prove it: a runtime API that differs or is missing in Node (`RSA-RAW`, `caches`, `ctx.props`, Durable Object storage and alarms), or behaviour of a real binding (concurrent writes on D1, service bindings). Everything else stays in the Node lane. Each workerd test file gets its own storage, with the migrations applied in `test/workerd/setup.ts`.
+
+Run one lane with `npx vitest run --project node` or `--project workerd`.
 
 ## Design
 
