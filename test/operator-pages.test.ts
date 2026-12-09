@@ -55,6 +55,7 @@ describe("every page", () => {
       expect(html.match(/<h1[ >]/g), p).toHaveLength(1);
       expect(html, p).not.toMatch(/<script(?![^>]*\ssrc=)/i);
       expect(html, p).not.toMatch(/\son[a-z]+\s*=/i);
+      expect(html, p).not.toMatch(/<[a-z][^>]*\sstyle=/i);
       expect(html, p).not.toMatch(/(href|action)="[^"]*(@|email=|%40)/);
       expect(html, p).not.toMatch(/https?:\/\/(?!stem\.test|github\.com\/shiftbloom-studio|shiftbloom\.studio|www\.w3\.org)[^"'\s<]*\.(js|css|png|svg)/);
       for (const td of html.match(/<td\b[^>]*>/g) || []) expect(td, p).toContain("data-label=");

@@ -21,6 +21,7 @@ It runs on a single Cloudflare Worker.
 - **Sealed apps.** An app can be registered as sealed: it gets an id for each person that only it uses, so two apps can't join their users, and it never gets the email address or reads people through the directory. While sealed apps are on, sessions keep only the network and the browser. See [docs/sealed-apps.md](docs/sealed-apps.md).
 - **Shared secrets.** Owners and admins of a stem-wide team hand API tokens to people instead of pasting them into chats. Values are envelope-encrypted at rest, each reveal needs the recipient's passkey, and the sharer sets an expiry or one-time reveal, takes a secret back and sees who revealed it when. See [docs/shared-secrets.md](docs/shared-secrets.md).
 - **A directory API for app servers.** Invitations, members, roles and team details, authorized with the app's own client credentials. An app only ever sees its own teams.
+- **An operator dashboard.** At `/operator`, for the addresses in `OPERATORS` after a fresh passkey sign-in: overview and health, apps and clients (register, rotate a secret, switch off, change redirect addresses), teams and members, and people (find, end sessions, remove a passkey, export, delete). Server-rendered, works without JavaScript, every change is in an audit log. Off unless `OPERATORS` is set.
 
 How an app plugs in is described in [docs/integration.md](docs/integration.md).
 
@@ -58,6 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | --- | --- |
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
+| `src/operator/`, `src/ui/operator/` | The operator dashboard: gate, routes, actions, read models, audit log, and its pages and components. |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |
 | `src/ui/` | Server-rendered pages and the privacy policy and imprint in English and German. |
