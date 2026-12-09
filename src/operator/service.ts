@@ -344,4 +344,10 @@ export async function stopMandates(env: Env, db: Adapter, userId: string): Promi
   return stopped;
 }
 
+/** The typed-confirmation comparison: Unicode-normalised (a composed or look-alike form still matches), trimmed, case-folded, on both sides. */
+export const sameAddress = (typed: string, actual: string) => {
+  const norm = (s: string) => s.normalize("NFKC").trim().toLowerCase();
+  return norm(typed) === norm(actual);
+};
+
 export const authFor = (env: Env, exec: unknown) => createAuth(env, exec as never);

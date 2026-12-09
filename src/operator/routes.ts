@@ -365,10 +365,9 @@ export function operatorRoutes() {
     const to = `/operator/people/${encodeURIComponent(p.user.id)}`;
     if (p.user.id === c.get("operator").userId) return back(c, to, "err", "You can't delete your own account here. Use the account page.");
     const f = await c.req.parseBody();
-    const want = p.user.email.trim().toLowerCase();
     const errors: FieldError[] = [];
-    if (str(f.confirm1, 254).toLowerCase() !== want) errors.push({ field: "confirm1", message: "That isn't their email address." });
-    if (str(f.confirm2, 254).toLowerCase() !== want) errors.push({ field: "confirm2", message: "The second entry doesn't match their email address." });
+    if (!svc.sameAddress(str(f.confirm1, 254), p.user.email)) errors.push({ field: "confirm1", message: "That isn't their email address." });
+    if (!svc.sameAddress(str(f.confirm2, 254), p.user.email)) errors.push({ field: "confirm2", message: "The second entry doesn't match their email address." });
     const counts = await svc.deletionCounts(c.env, auth(c), p.user.id);
     if (errors.length) return c.html(deletePage(await base(c, false), p, counts, { errors }), 422);
     const done = await svc.deletePerson(c.env, auth(c), p.user.id).catch(async (e) => {

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { Browser, login, signIn, ORIGIN, type Client } from "./support";
 import { makeEnv, browser, db, rows, SoftPasskey, freshOperator, raw, tokenOf, form } from "./operator-support";
 import { operatorRoutes } from "../src/operator/routes";
-import { handles, stopMandates } from "../src/operator/service";
+import { handles, stopMandates, sameAddress } from "../src/operator/service";
 import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
 
@@ -388,6 +388,12 @@ describe("people", () => {
     db(env).exec(`drop trigger stuck_delete`);
     expect((await post(`/operator/people/${t.user.id}/delete`, typed)).headers.get("location")).toBe("/operator/people");
     expect(rows(env, `select 1 from "user" where "id" = ?`, t.user.id)).toHaveLength(0);
+  });
+
+  it("compares the typed address after Unicode normalisation", () => {
+    expect(sameAddress("ｅｒａｓｅ.ｍｅ＠ｅｘａｍｐｌｅ.ｃｏｍ", "erase.me@example.com")).toBe(true);
+    expect(sameAddress("  Erase.Me@Example.com ", "erase.me@example.com")).toBe(true);
+    expect(sameAddress("erase.mee@example.com", "erase.me@example.com")).toBe(false);
   });
 
   it("stops more than one batch of mandates", async () => {
