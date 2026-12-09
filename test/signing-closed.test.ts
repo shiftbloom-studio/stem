@@ -2,9 +2,10 @@
 // Its own fallback would sign with the newest live key of another algorithm (EdDSA here) while discovery says ML-DSA-65.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { decodeProtectedHeader } from "jose";
-import { Browser } from "./support";
+import { Browser, makeEnv } from "./support";
 import { API, setup, codeFlow, clientCredentials, form, discovery } from "./signing-support";
-import { deps } from "../src/signing";
+import { deps, publishSigningKeys } from "../src/signing";
+import { createAuth } from "../src/auth";
 
 describe("a signer that can't be created fails closed", () => {
   let nb: Browser, client: { client_id: string; client_secret: string };
@@ -39,5 +40,22 @@ describe("a signer that can't be created fails closed", () => {
     spy.mockRestore();
     const token = await clientCredentials(nb, client);
     expect(decodeProtectedHeader(token).alg).toBe("ML-DSA-65");
+  });
+});
+
+describe("a signer key the runtime can't use fails closed", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("answers 503 with the flag hint when an ML-DSA-65 key exists but the flag is off", async () => {
+    // Its own stem without a client: Better Auth seeds API resources once per process, and the guard answers first.
+    const env = makeEnv({ SIGNING_ALG: "ML-DSA-65" });
+    await publishSigningKeys(createAuth(env), env); // made while the flag was on
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
+      String((args[2] as { name?: string }).name ?? args[2]).startsWith("ML-DSA") ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await new Browser(env).fetch("/api/auth/oauth2/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" });
+    expect(r.status).toBe(503);
+    expect(log).toHaveBeenCalledWith("[stem] SIGNING_ALG=ML-DSA-65 needs the webcrypto_modern_algorithms compatibility flag", "");
   });
 });

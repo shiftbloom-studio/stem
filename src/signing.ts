@@ -102,6 +102,11 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
 export class SigningUnavailable extends Error {}
 
 const ENSURE_TTL = 60_000;
+const IMPORT: Record<SigningAlg, string> = { EdDSA: "Ed25519", "ML-DSA-65": "ML-DSA-65" };
+/** Signer public keys this isolate has imported once: proof that the runtime can use the algorithm. An ML-DSA-65 key
+ * made while the flag was on stays in the table after the flag goes off; without this check the guard would pass and
+ * the signer would fail with a bare 500. */
+const usable = new Set<string>();
 const ensured = new WeakMap<object, { alg: string; until: number; pending?: Promise<void> }>();
 
 /** The guard in front of every path that ends in Better Auth's signer. Makes sure the keys of SIGNING_ALG exist
@@ -123,11 +128,16 @@ export async function ensureSigningKeys(auth: { $context: Promise<unknown> }, en
       const now = Date.now();
       const rows = await ctx.adapter.findMany({ model: "jwks" });
       let until = now + ENSURE_TTL;
-      for (const a of signingAlgs(env)) {
+      const algs = signingAlgs(env);
+      for (const a of algs) {
         const live = rows.filter((r) => algOf(r) === a && (!r.expiresAt || ms(r.expiresAt) > now));
         if (!live.length) throw new Error(`no live ${a} key after publishing`);
         const signer = live.sort((x, y) => ms(y.createdAt) - ms(x.createdAt))[0];
         if (signer.expiresAt) until = Math.min(until, ms(signer.expiresAt));
+        if (a === algs[0] && signer.publicKey && !usable.has(signer.publicKey)) {
+          await crypto.subtle.importKey("jwk", JSON.parse(signer.publicKey) as JsonWebKey, { name: IMPORT[a] }, false, ["verify"]);
+          usable.add(signer.publicKey);
+        }
       }
       entry.until = until;
     } catch (e) {
