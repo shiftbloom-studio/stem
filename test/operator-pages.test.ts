@@ -89,6 +89,24 @@ describe("every POST", () => {
   });
 });
 
+describe("the per-session limit", () => {
+  it("pauses a session after 60 changes a minute, in the dashboard's layout, and only that session", async () => {
+    const other = await freshOperator(env, "other@example.com");
+    const token = tokenOf(await (await other.b.fetch("/operator/people")).text());
+    const send = (b: Browser, t: string) => b.fetch("/operator/people/search", { method: "POST", body: new URLSearchParams({ _csrf: t, email: "zz" }), headers: URLENC });
+    for (let i = 0; i < 60; i++) expect((await send(other.b, token)).status).toBe(200);
+    const r = await send(other.b, token);
+    const html = await r.text();
+    expect(r.status).toBe(429);
+    expect(Number(r.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(html).toContain("That&#39;s a lot of changes at once");
+    expect(html).toContain('class="op-nav"');
+    // Reading still works, and the first operator's session has its own count.
+    expect((await other.b.fetch("/operator/people")).status).toBe(200);
+    expect((await post("/operator/people/search", { email: "zz" })).status).toBe(200);
+  });
+});
+
 describe("apps and clients", () => {
   it("shows a new secret once, never stores it, and audits the creation", async () => {
     const c = await newClient("once", "Once web");

@@ -6,6 +6,17 @@ import type { overview } from "../../operator/read";
 export type Base = { email: string; legal: boolean; csrf: string; flash?: Flash | null };
 type Data = Awaited<ReturnType<typeof overview>>;
 
+/** The 429 for a session that sent too many changes: the dashboard's own layout, plain words, a way back. */
+export function tooManyPage(b: Base, wait: number) {
+  return operatorPage({
+    title: "Slow down",
+    nav: "overview",
+    email: b.email,
+    legal: b.legal,
+    body: `${head({ eyebrow: "too many changes", title: "That's a lot of changes at once.", sub: `This session sent more than 60 changes in a minute, so stem paused it. Nothing was changed by this request. Try again in ${wait} ${wait === 1 ? "second" : "seconds"}.` })}<p><a class="ob" href="/operator">Back to the overview</a></p>`,
+  });
+}
+
 const words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 const headline = (warns: number) => (warns === 0 ? "Running fine." : `${words[warns] || warns} ${warns === 1 ? "thing needs" : "things need"} a look.`);
 

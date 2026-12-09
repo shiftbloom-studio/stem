@@ -12,6 +12,8 @@ import { roleNames, isRole } from "../roles";
 import { inviteMail, sendMail } from "../email";
 import { parseLegal } from "../util";
 import * as read from "./read";
+import { mutationLimit } from "./limit";
+import { tooManyPage } from "../ui/operator/overview";
 import * as svc from "./service";
 import { overviewPage, type Base } from "../ui/operator/overview";
 import { appsPage, clientPage, disablePage, rotatePage, type ClientForm } from "../ui/operator/apps";
@@ -48,9 +50,16 @@ export function operatorRoutes() {
     await next();
   });
   op.use("*", operatorGate);
-  // The form check for every POST in one place, so no handler can forget it.
+  // The form check for every POST in one place, so no handler can forget it. Then the per-session limit.
   op.use("*", async (c, next) => {
-    if (c.req.method === "POST" && !(await checkCsrf(c))) return csrfRejected(c.env);
+    if (c.req.method === "POST") {
+      if (!(await checkCsrf(c))) return csrfRejected(c.env);
+      const wait = await mutationLimit(c.env, c.get("operator").sessionId);
+      if (wait) {
+        c.header("retry-after", String(wait));
+        return c.html(tooManyPage(await base(c, false), wait), 429);
+      }
+    }
     await next();
   });
 
