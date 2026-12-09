@@ -835,6 +835,22 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     await expect(assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_ASSIGNED" });
   });
 
+  it("never hands a written mandate out through the old collect endpoint, by request id alone", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const requestId = (await draftOf(b, id)).asking!.request_id;
+    const collect = async () => (await (await agentPost(env, "/api/auth/mandates/collect", { request_id: requestId })).json()) as Record<string, unknown>;
+    // Waiting, and approved: the answer is the same, and it carries no root.
+    expect(await collect()).toEqual({ status: "expired" });
+    expect((await confirmRequest(b, pk, requestId)).status).toBe(200);
+    expect(await collect()).toEqual({ status: "expired" });
+    // The agent that holds the key still gets it through the device grant.
+    expect((await ask.wait()).mandate_id).toBe(id);
+    // The agent-first flow collects as before.
+    const old = await approvedMandate(env, b, pk);
+    expect(old.chain[0]).toBeTruthy();
+  });
+
   it("answers 404 to everyone but the mandate's owner", async () => {
     const id = await createDraft(b);
     const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });

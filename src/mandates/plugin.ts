@@ -319,7 +319,9 @@ export const mandates = (env: Env) =>
         const id = str((ctx.body as { request_id?: unknown })?.request_id, 64);
         if (!id) throw bad("request_id is required");
         const row = await (ctx.context.adapter as unknown as Db).findOne<RequestRow>({ model: "mandateRequest", where: [{ field: "id", value: id }] });
-        if (!row || new Date(row.expiresAt).getTime() < Date.now()) return ctx.json({ status: "expired" });
+        // A mandate the person wrote is collected only through the device grant, where the agent's key proves itself.
+        // Its request id is shown on the owner's pages, so by itself it must never hand out the root.
+        if (!row || row.draftId || new Date(row.expiresAt).getTime() < Date.now()) return ctx.json({ status: "expired" });
         if (row.status === "approved" && row.token) return ctx.json({ status: "approved", mandate: row.token });
         return ctx.json({ status: row.status === "denied" ? "denied" : "pending" });
       }),
