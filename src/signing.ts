@@ -42,13 +42,15 @@ export function jwksOptions(env: Pick<Env, "SIGNING_ALG">) {
 type Row = { alg?: string | null; expiresAt?: Date | string | number | null };
 type Ctx = { context: { adapter: { findMany(q: { model: string }): Promise<Row[]> } } };
 
-/** Makes sure every algorithm of SIGNING_ALG has a live key in the JWKS. Better Auth mints a key for the signer
- * on first use, but not for the others, so without this "publish ML-DSA-65 while EdDSA still signs" never
- * publishes anything. Uses Better Auth's own createJwk, so the key is stored and encrypted like any other.
- * Note: the newest key of the signing algorithm signs at once; there is no "published but not yet signing" state. */
+/** Makes sure every algorithm of SIGNING_ALG has a live key in the JWKS, the signer first. Two gaps in Better Auth
+ * 1.8.0-beta.13 make this necessary:
+ *  - It mints a key only for the algorithm that signs, so "publish ML-DSA-65 while EdDSA still signs" publishes nothing.
+ *  - When the signer has no live key, it keeps signing with the newest live key of another algorithm unless that
+ *    algorithm is in keyPairConfigs. Switching SIGNING_ALG to a single other value would silently not switch.
+ * Uses Better Auth's own createJwk, so keys are stored and encrypted like any other.
+ * The newest key of the signing algorithm signs at once; there is no "published but not yet signing" state. */
 export async function publishSigningKeys(auth: { $context: Promise<unknown> }, env: Pick<Env, "SIGNING_ALG">): Promise<SigningAlg[]> {
   const algs = signingAlgs(env);
-  if (algs.length < 2) return [];
   const ctx = { context: await auth.$context } as unknown as Ctx;
   const rows = await ctx.context.adapter.findMany({ model: "jwks" });
   const now = Date.now();

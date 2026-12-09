@@ -96,8 +96,8 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const { success } = await c.env.AUTH_RL.limit({ key: c.req.header("cf-connecting-ip") || "unknown" });
     if (!success) return c.json({ code: "RATE_LIMITED", message: "Too many attempts. Wait a minute, then try again." }, 429);
   }
-  // With several SIGNING_ALG entries, make sure each one has a key before the JWKS is read.
-  if (c.req.method === "GET" && path === "/api/auth/jwks") await publishSigningKeys(createAuth(c.env, c.executionCtx as never), c.env).catch((e) => console.error("[stem] publishing signing keys failed", e));
+  // Every SIGNING_ALG entry gets its key before the JWKS is read or a token is signed (src/signing.ts).
+  if ((c.req.method === "GET" && path === "/api/auth/jwks") || (c.req.method === "POST" && path === "/api/auth/oauth2/token")) await publishSigningKeys(createAuth(c.env, c.executionCtx as never), c.env).catch((e) => console.error("[stem] publishing signing keys failed", e));
   const res = await createAuth(c.env, c.executionCtx as never).handler(c.req.raw);
   if (!res.headers.has("cache-control")) {
     const r = new Response(res.body, res);
