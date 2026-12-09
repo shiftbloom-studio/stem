@@ -5,7 +5,7 @@
 import type { Env } from "../env";
 import { query } from "../db";
 
-export const TARGET_TYPES = ["client", "org", "person", "key", "system"] as const;
+export const TARGET_TYPES = ["client", "org", "person", "key", "system", "mandate"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
 
 /** The actor is a user id, or "token" (OPERATOR_TOKEN), "cron" or "system". */

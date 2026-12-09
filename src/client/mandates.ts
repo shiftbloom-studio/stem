@@ -28,6 +28,9 @@ async function challengeOf(core: unknown) {
 export function approveMandate(h: Helpers) {
   const id = document.body.dataset.request || "";
   const approve = h.$<HTMLButtonElement>("approve"), deny = h.$<HTMLButtonElement>("deny");
+  // The device flow's page: the button waits until the person says their agent shows the same words.
+  const match = h.$<HTMLInputElement>("words-match");
+  if (match && approve) match.addEventListener("change", () => { approve.disabled = !match.checked; });
   approve?.addEventListener("click", () => h.busy(approve, async () => {
     h.fail(null);
     const prep = await h.$fetch<{ mandate: unknown; publicKey: { challenge: string; rpId: string; allowCredentials: { id: string; type: "public-key"; transports?: string[] }[]; userVerification: "required"; timeout: number } }>("/mandates/prepare", { method: "POST", body: { request_id: id } });
