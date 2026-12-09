@@ -185,6 +185,10 @@ describe("the New mandate form", () => {
     const [before, more] = page.split('<details class="more">');
     for (const tail of ['value="1209600"', 'value="2592000"', 'value="4"', 'name="nocap"']) { expect(before).not.toContain(tail); expect(more).toContain(tail); }
     expect(page).toContain("Choose what the agent may do. Until you do, it may do nothing.");
+    // The summary and the button sit next to the choices that feed them, in the column that stays in view.
+    const side = page.split('class="stackv new-side"')[1];
+    expect(side).toContain('id="summary"');
+    expect(side).toContain("Create the mandate");
   });
 
   it("offers the three starting points and marks the one in use", () => {

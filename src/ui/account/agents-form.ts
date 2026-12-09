@@ -37,6 +37,7 @@ ${errorSummary(errors)}
 </section>
 <form class="form-flow mt" method="post" action="/account/agents/new" id="mandate-form" novalidate>
   ${hidden("_csrf", b.csrf)}${hidden("preset", v.preset)}
+  <div class="stackv">
   <div class="card stackv" id="f-form" tabindex="-1">
     <h2>What it is</h2>
     ${field({ name: "name", label: "Name", value: v.name, required: true, maxlength: 80, hint: "Only you see this.", error: e("name"), autocomplete: "off" })}
@@ -46,6 +47,8 @@ ${errorSummary(errors)}
     <h2>What it may do</h2>
     ${groups}
   </div>
+  </div>
+  <div class="stackv new-side">
   <div class="card stackv">
     <h2>How long, and how much</h2>
     ${field({ name: "ttl", label: "Lasts", value: v.ttl, select: opts(LIFETIMES), hint: "From the moment you confirm the agent.", error: e("ttl") })}
@@ -67,6 +70,7 @@ ${errorSummary(errors)}
   </div>
   <div class="summary-box" role="group" aria-labelledby="sum-h"><span class="label" id="sum-h">In plain words</span><p id="summary" aria-live="polite">${esc(o.summary)}</p></div>
   <div class="actions"><button class="ob" type="submit" data-busy="Creating…">Create the mandate</button><a class="ob quiet" href="/account/agents">Cancel</a></div>
+  </div>
 </form>`;
   return frame({ ...b, area: "agents", title: "New mandate", body, data: { summary: "/account/agents/new/summary" } });
 }

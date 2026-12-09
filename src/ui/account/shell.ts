@@ -59,7 +59,9 @@ progress.meter::-webkit-progress-value{background:var(--ink);border-radius:999px
 progress.meter::-moz-progress-bar{background:var(--ink)}
 ul.plain{margin:0;padding-left:1.1em}
 .stack-sm{display:grid;gap:var(--s3)}
-.form-flow{display:grid;gap:var(--s4);max-width:48em}
+.form-flow{display:grid;gap:var(--s4)}
+.form-flow .actions{margin-top:0}
+@media(min-width:1200px){.form-flow{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:var(--s5)}.form-flow>input{display:none}.new-side{position:sticky;top:var(--s5)}}
 .crumbs+.op-head{margin-top:0}
 .asking-box{border-left:3px solid var(--root);background:var(--blush);border-radius:12px;padding:var(--s3) var(--s4)}
 .asking-box p{margin:0}
