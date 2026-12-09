@@ -119,7 +119,7 @@ a.ob{background-image:none;color:#fff}
 .st.live{background:var(--blush)}.st.live i{color:var(--root)}
 .st.off{background:transparent;color:var(--ink60);box-shadow:inset 0 0 0 1px var(--line)}
 .st.warn{background:var(--warm)}.st.warn i{color:var(--root)}
-.fld{display:grid;gap:6px;min-width:0}
+.fld{display:grid;gap:6px;min-width:0;align-content:start}
 .fld>label,.fld>.lbl{font:500 14px/1.3 var(--sans)}
 .fld .opt{color:var(--ink60);font-weight:400}
 .fld textarea{min-height:104px;resize:vertical}
@@ -130,7 +130,7 @@ a.ob{background-image:none;color:#fff}
 .fld .small{margin:0}
 .form{display:grid;gap:var(--s4);max-width:44em}
 .form.wide{max-width:none}
-.row2{display:grid;gap:var(--s4)}
+.row2{display:grid;gap:var(--s4);align-items:start}
 @media(min-width:640px){.row2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .check{display:flex;gap:var(--s3);align-items:flex-start;min-height:44px;padding:var(--s2) 0}
 .check input{width:20px;height:20px;margin-top:2px;flex:none}
