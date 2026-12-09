@@ -5,6 +5,8 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { Browser, login, signIn, ORIGIN, type Client } from "./support";
 import { makeEnv, browser, db, rows, SoftPasskey, freshOperator, raw, tokenOf, form } from "./operator-support";
 import { operatorRoutes } from "../src/operator/routes";
+import { handles, stopMandates } from "../src/operator/service";
+import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
 
 const URLENC = { "content-type": "application/x-www-form-urlencoded" };
@@ -386,6 +388,16 @@ describe("people", () => {
     db(env).exec(`drop trigger stuck_delete`);
     expect((await post(`/operator/people/${t.user.id}/delete`, typed)).headers.get("location")).toBe("/operator/people");
     expect(rows(env, `select 1 from "user" where "id" = ?`, t.user.id)).toHaveLength(0);
+  });
+
+  it("stops more than one batch of mandates", async () => {
+    const t = await person("many.mandates@example.com");
+    const ins = db(env).prepare(`insert into "mandate" ("id", "userId", "purpose", "rights", "agentThumbprint", "passkeyId", "status", "createdAt", "expiresAt") values (?, ?, 'bulk', '[]', 'x', 'y', 'active', ?, ?)`);
+    const now = new Date().toISOString();
+    for (let i = 0; i < 501; i++) ins.run(`bulk-${i}`, t.user.id, now, new Date(Date.now() + 3600_000).toISOString());
+    const { db: adapter } = await handles(createAuth(env));
+    expect(await stopMandates(env, adapter, t.user.id)).toBe(501);
+    expect(rows(env, `select 1 from "mandate" where "userId" = ? and "status" = 'active'`, t.user.id)).toHaveLength(0);
   });
 
   it("won't delete the operator's own account", async () => {

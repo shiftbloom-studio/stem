@@ -328,14 +328,20 @@ export async function deletePerson(env: Env, auth: Auth, userId: string) {
   return done;
 }
 
-/** Stops the person's active mandates: the Durable Object first, then the row. */
+/** Stops the person's active mandates, in batches until none are left: the Durable Object first, then the row. */
 export async function stopMandates(env: Env, db: Adapter, userId: string): Promise<number> {
-  const rows = await db.findMany<{ id: string }>({ model: "mandate", where: [{ field: "userId", value: userId }, { field: "status", value: "active" }], limit: 500 }).catch(() => []);
-  for (const m of rows) {
-    if (env.MANDATE) await mandateObject(env, m.id).revoke();
-    await db.update({ model: "mandate", where: [{ field: "id", value: m.id }], update: { status: "revoked", revokedAt: new Date() } });
+  let stopped = 0;
+  // The cap only guards against a row that can't be changed; 100 batches of 500 is far beyond any real person.
+  for (let batch = 0; batch < 100; batch++) {
+    const rows = await db.findMany<{ id: string }>({ model: "mandate", where: [{ field: "userId", value: userId }, { field: "status", value: "active" }], limit: 500 }).catch(() => []);
+    if (!rows.length) break;
+    for (const m of rows) {
+      if (env.MANDATE) await mandateObject(env, m.id).revoke();
+      await db.update({ model: "mandate", where: [{ field: "id", value: m.id }], update: { status: "revoked", revokedAt: new Date() } });
+    }
+    stopped += rows.length;
   }
-  return rows.length;
+  return stopped;
 }
 
 export const authFor = (env: Env, exec: unknown) => createAuth(env, exec as never);
