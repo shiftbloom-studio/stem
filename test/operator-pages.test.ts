@@ -6,6 +6,7 @@ import { Browser, login, signIn, type Client } from "./support";
 import { makeEnv, browser, db, rows, SoftPasskey, freshOperator, raw, tokenOf, form } from "./operator-support";
 import { operatorRoutes } from "../src/operator/routes";
 import { handles, stopMandates, sameAddress } from "../src/operator/service";
+import { overview } from "../src/operator/read";
 import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
 
@@ -462,5 +463,27 @@ describe("people", () => {
     const r = await post(`/operator/people/${ops.user.id}/delete`, { confirm1: "ops@example.com", confirm2: "ops@example.com" });
     expect(r.status).toBe(303);
     expect(rows(env, `select 1 from "user" where "id" = ?`, ops.user.id)).toHaveLength(1);
+  });
+});
+
+describe("the signing key on the overview", () => {
+  it("reads the live key in both shapes Better Auth writes", async () => {
+    const e = makeEnv();
+    const now = Date.parse("2026-12-09T12:00:00.000Z");
+    const at = (days: number) => new Date(now + days * 24 * 3600 * 1000).toISOString();
+    const key = async () => (await overview(e, now)).signals.find((s) => s.label === "Signing key")!;
+    const ins = db(e).prepare(`insert into "jwks" ("id", "publicKey", "privateKey", "createdAt", "expiresAt", "alg") values (?, 'pub', 'priv', ?, ?, ?)`);
+    expect((await key()).text).toBe("Not created yet");
+    // Better Auth 1.7: the live key has no expiry.
+    ins.run("old", at(-10), null, "EdDSA");
+    expect(await key()).toMatchObject({ kind: "ok", text: "EdDSA, 10 days old", note: "Rotates in 80 days." });
+    // Better Auth 1.8: every key carries its rotation date, and an expired one doesn't count.
+    db(e).prepare(`delete from "jwks"`).run();
+    ins.run("gone", at(-100), at(-10), "EdDSA");
+    expect((await key()).text).toBe("Not created yet");
+    ins.run("ed", at(-3), at(87), "EdDSA");
+    ins.run("pq", at(-2), at(5), "ML-DSA-65");
+    expect(await key()).toMatchObject({ kind: "warn", text: "ML-DSA-65, 2 days old, +1 more" });
+    expect((await key()).note).toContain("Rotates in 5 days");
   });
 });

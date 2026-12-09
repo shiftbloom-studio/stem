@@ -51,7 +51,8 @@ export async function overview(env: Env, now = Date.now()) {
     one(env, `select coalesce(sum("value"), 0) as n from "dailyStat" where "metric" = 'passes_issued' and "day" in (${weekDays.map((_, i) => `?${i + 1}`).join(",")})`, ...weekDays),
     mandatesEnabled(env) ? one(env, `select count(*) as n from "mandate" where "status" = 'active' and "expiresAt" > ?1`, nowIso) : Promise.resolve(-1),
     mandatesEnabled(env) ? one(env, `select count(*) as n from "mandate" where "createdAt" > ?1`, week) : Promise.resolve(0),
-    query<{ createdAt: string }>(env.DB, `select max("createdAt") as createdAt from "jwks" where "expiresAt" is null`),
+    // The newest key that can still sign. Better Auth 1.7 leaves expiresAt empty on it; 1.8 writes the rotation date.
+    query<{ createdAt: string; expiresAt: string | null; alg: string | null }>(env.DB, `select "createdAt", "expiresAt", "alg" from "jwks" where "expiresAt" is null or "expiresAt" > ?1 order by "createdAt" desc`, nowIso),
     one(env, `select count(*) as n from "passIssuerKey" where "epoch" = ?1`, today),
     query<{ at: number }>(env.DB, `select max("at") as at from "auditLog" where "action" = 'cleanup.run'`),
   ]);
@@ -62,8 +63,11 @@ export async function overview(env: Env, now = Date.now()) {
   if (!Number.isFinite(keyAt)) signals.push({ label: "Signing key", kind: "off", text: "Not created yet", note: "stem creates one at the first token request." });
   else {
     const ageDays = Math.floor((now - keyAt) / DAY_MS);
-    const dueIn = 90 - ageDays;
-    signals.push(dueIn <= 7 ? { label: "Signing key", kind: "warn", text: `${ageDays} days old`, note: dueIn <= 0 ? "Due for rotation. It rolls on the next token request." : `Rotates in ${dueIn} days, on the first token request after that.` } : { label: "Signing key", kind: "ok", text: `${ageDays} days old`, note: `Rotates in ${dueIn} days.` });
+    const until = key[0].expiresAt ? Date.parse(key[0].expiresAt) : NaN;
+    const dueIn = Number.isFinite(until) ? Math.ceil((until - now) / DAY_MS) : 90 - ageDays;
+    const others = new Set(key.map((k) => k.alg || "").filter((a) => a !== (key[0].alg || ""))).size;
+    const text = `${key[0].alg ? `${key[0].alg}, ` : ""}${ageDays} days old${others ? `, +${others} more` : ""}`;
+    signals.push(dueIn <= 7 ? { label: "Signing key", kind: "warn", text, note: dueIn <= 0 ? "Due for rotation. It rolls on the next token request." : `Rotates in ${dueIn} days, on the first token request after that.` } : { label: "Signing key", kind: "ok", text, note: `Rotates in ${dueIn} days.` });
   }
   signals.push(passKey > 0 ? { label: "Pass key", kind: "ok", text: "Today's key exists" } : { label: "Pass key", kind: "off", text: "None for today yet", note: "Created with the first pass of the day." });
   const cleanupAt = lastCleanup[0]?.at ?? null;
