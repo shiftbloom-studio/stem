@@ -5,6 +5,7 @@
 import type { Env } from "./env";
 import { query } from "./db";
 import { epochOf } from "./passes/issuer";
+import { audit } from "./operator/audit";
 
 const DAY_MS = 24 * 3600 * 1000;
 /** Unconfirmed accounts (made for an invitation or by an app) that belong to no team anymore. */
@@ -57,6 +58,28 @@ export async function cleanup(db: Db, now = Date.now(), keep: (userId: string) =
   }
   return out;
 }
+
+/** Mandates no agent got, kept this long after their waiting time ended, then deleted. */
+export const ENDED_DRAFT_DAYS = 7;
+
+/**
+ * Mandates (src/mandates/plugin.ts): device requests and their codes once they expired, mandates no agent asked for in
+ * time marked `lapsed` (the clock refuses them anyway), and unassigned ones deleted a week after they ended.
+ */
+export async function cleanupMandates(env: Env, db: Db & { updateMany(q: { model: string; where: Where[]; update: Record<string, unknown> }): Promise<unknown> }, now = Date.now()) {
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  const mandateRequests = n(await db.deleteMany({ model: "mandateRequest", where: [{ field: "expiresAt", operator: "lt", value: new Date(now) }] }));
+  const lapsing = await db.findMany<{ id: string }>({ model: "mandateDraft", where: [{ field: "status", value: "open" }, { field: "assignBy", operator: "lt", value: new Date(now) }], limit: 500 });
+  for (const d of lapsing) {
+    await db.updateMany({ model: "mandateDraft", where: [{ field: "id", value: d.id }, { field: "status", value: "open" }], update: { status: "lapsed" } });
+    await audit({ env, req: { header: () => undefined } }, { actor: "system", action: "mandate.lapse", targetType: "mandate", targetId: d.id, summary: "No agent was confirmed in time" }, now);
+  }
+  const mandateDrafts = n(
+    await db.deleteMany({ model: "mandateDraft", where: [{ field: "status", operator: "in", value: ["lapsed", "locked", "discarded"] }, { field: "assignBy", operator: "lt", value: before(now, ENDED_DRAFT_DAYS) }] }),
+  );
+  return { mandateRequests, mandatesLapsed: lapsing.length, mandateDrafts };
+}
+const before = (now: number, days: number) => new Date(now - days * DAY_MS);
 
 /** Operator audit rows and daily totals past their period. Plain SQL, like cleanupPasses: they aren't Better Auth models. */
 export async function cleanupOperator(env: Env, now = Date.now()) {
