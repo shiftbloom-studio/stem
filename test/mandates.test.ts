@@ -480,3 +480,18 @@ describe("mandates: size of a full chain", () => {
     expect(result.typical.headers).toBeLessThan(16_384);
   });
 });
+
+describe("mandates: first call after a switch to ML-DSA-65", () => {
+  it("signs the root with ML-DSA-65 although an EdDSA key is the only live one", async () => {
+    const env = makeEnv({ SIGNING_ALG: "EdDSA" });
+    const b = new Browser(env);
+    const pk = new Passkey();
+    pk.enrol(env, (await signIn(b, "ada@example.com")).id);
+    await b.fetch("/api/auth/jwks"); // the EdDSA key exists
+    const switched = { ...env, SIGNING_ALG: "ML-DSA-65" };
+    const sb = new Browser(switched);
+    sb.cookies = b.cookies;
+    const root = await approvedMandate(switched, sb, pk);
+    expect(decodeProtectedHeader(root.chain[0]).alg).toBe("ML-DSA-65");
+  });
+});
