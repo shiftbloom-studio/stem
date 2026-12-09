@@ -5,7 +5,6 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
-import { kCurrentWorker } from "miniflare";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -24,9 +23,10 @@ export default defineConfig({
               wrangler: { configPath: "./wrangler.local.jsonc" },
               miniflare: {
                 // An app Worker's view of the gateway: service bindings to stem's own entrypoint, with props.
+                // The service is named like the Worker under test ("name" in wrangler.jsonc); the plugin resolves it to itself.
                 serviceBindings: {
-                  GATEWAY: { name: kCurrentWorker, entrypoint: "AppGateway", props: { app: "demo-app" } },
-                  GATEWAY_NO_APP: { name: kCurrentWorker, entrypoint: "AppGateway" },
+                  GATEWAY: { name: "stem", entrypoint: "AppGateway", props: { app: "demo-app" } },
+                  GATEWAY_NO_APP: { name: "stem", entrypoint: "AppGateway" },
                 },
                 bindings: {
                   // Synthetic values for tests only.
