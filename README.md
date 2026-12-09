@@ -126,7 +126,7 @@ With the `POSTHOG_KEY` secret (a PostHog project token, `phc_...`), the Worker s
 
 stem.shiftbloom.studio deploys with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) on every push to `main`, and no API token is stored on GitHub. Connect the repository to the Worker in the Cloudflare dashboard (Settings > Build), use `npm ci` as the build command and `npm run deploy` as the deploy command, and add the settings above as build variables. The build picks up Node 26 from `.node-version`.
 
-If you host stem yourself, `npm ci` is the minimal build command. To stop a push that fails the checks from deploying, use `npm ci && npm run check` instead. The cost: every build runs the typecheck, the Node and workerd tests and the dry-run build, which adds roughly a minute.
+If you host stem yourself, `npm ci` is the minimal build command. To stop a push that fails the checks from deploying, use `npm ci && npm run check` instead. The cost: every build runs the typecheck, the Node and workerd tests and the dry-run build. Measured on a laptop, both test lanes take about 7 s warm and about 17 s on a cold first run, plus the typecheck and the dry-run build. The workerd lane runs inside the build too, so the build needs the Linux workerd binary from the optional platform packages.
 
 GitHub Actions runs the same check, plus a bundle-size budget and `npm audit`, on every pull request and every push to `main`. It never deploys.
 
