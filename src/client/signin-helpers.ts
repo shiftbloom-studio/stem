@@ -62,7 +62,7 @@ type Err = { code?: string; message?: string; status?: number } | null | undefin
  */
 export function sendFailure(err: Err): SendFailure {
   const message = (err?.message || "").trim();
-  if (err?.code === "EMAIL_RATE_LIMITED" && message) return { message, retry: /tomorrow/i.test(message) ? "tomorrow" : "later" };
+  if ((err?.code === "EMAIL_RATE_LIMITED" || err?.code === "EMAIL_DAILY_LIMIT") && message) return { message, retry: err.code === "EMAIL_DAILY_LIMIT" ? "tomorrow" : "later" };
   if (err?.status === 429) return { message: "Too many requests from this connection. Give it a few minutes, then try again.", retry: "later" };
   return { message: message || "We couldn't send the code. Try again in a moment.", retry: "later" };
 }

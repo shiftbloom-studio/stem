@@ -63,7 +63,7 @@ function explain(err: ApiError, fallback = "Something went wrong. Try again."): 
   if (!err) return fallback;
   const code = err.code || "";
   // The per-address limiter words its own refusals, and they say what to do: show them as they are.
-  if (code === "EMAIL_RATE_LIMITED" && err.message) return err.message;
+  if ((code === "EMAIL_RATE_LIMITED" || code === "EMAIL_DAILY_LIMIT") && err.message) return err.message;
   if (err.status === 429) return "Too many attempts. Wait a minute, then try again.";
   // stem's own 403s carry a code. One without a code is Cloudflare's bot check answering a fetch with a
   // challenge page the browser can't show. A page load can pass that check, so reloading fixes it.

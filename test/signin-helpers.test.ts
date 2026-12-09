@@ -33,7 +33,9 @@ describe("sign-in helpers", () => {
   it("keeps the limiter's words and tells the daily lockout from the short wait", () => {
     const wait = sendFailure({ code: "EMAIL_RATE_LIMITED", status: 429, message: "We just sent a code. Wait a minute before asking for another." });
     expect(wait).toEqual({ message: "We just sent a code. Wait a minute before asking for another.", retry: "later" });
-    expect(sendFailure({ code: "EMAIL_RATE_LIMITED", status: 429, message: "That's a lot of codes for one day. Try again tomorrow." }).retry).toBe("tomorrow");
+    expect(sendFailure({ code: "EMAIL_DAILY_LIMIT", status: 429, message: "Whatever the wording is." }).retry).toBe("tomorrow");
+    // The wording no longer decides: "tomorrow" under the wait code is still just a wait.
+    expect(sendFailure({ code: "EMAIL_RATE_LIMITED", status: 429, message: "Try again tomorrow." }).retry).toBe("later");
     expect(sendFailure({ status: 429 }).retry).toBe("later");
     expect(sendFailure(null).message).toMatch(/couldn't send/);
   });
