@@ -142,10 +142,11 @@ async function session(env: Env, req: Request, exec: Exec) {
 
 app.get("/sign-in", async (c) => {
   const url = new URL(c.req.url);
-  const oauth = url.searchParams.has("client_id") && url.searchParams.has("sig");
-  // A request for a fresh sign-in (prompt=login) is the one case where a signed-in person still sees this page.
+  // A signed-in person is sent on, unless this is a request that needs the page itself: an app's
+  // authorization request, or a request for a fresh sign-in (prompt=login, max_age, a passkey acr_values).
   const again = wantsStepUp(url.searchParams);
-  if (!oauth && !again && (await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect(safeNext(url.searchParams.get("next")), 302);
+  const oauth = again || (url.searchParams.has("client_id") && url.searchParams.has("sig"));
+  if (!oauth && (await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect(safeNext(url.searchParams.get("next")), 302);
   let clientName: string | null = null;
   const clientId = url.searchParams.get("client_id");
   if (clientId) {
