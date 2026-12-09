@@ -256,9 +256,11 @@ export async function verifyMandate(chain: string[], pop: string, o: VerifyOptio
   const issuer = new URL(o.issuer).origin;
   const keys = createLocalJWKSet(o.jwks);
   const opts = { typ: MANDATE_TYP, algorithms: ["EdDSA", "ES256"], currentDate: new Date(now * 1000), clockTolerance: SKEW };
+  // stem's own signature on the root: EdDSA or ML-DSA-65, whichever stem signs with (SIGNING_ALG).
+  const rootOpts = { ...opts, algorithms: ["EdDSA", "ML-DSA-65"] };
 
   // The root: stem's signature, then the person's.
-  const { payload: root } = await jwtVerify(chain[0], keys, { ...opts, issuer }).catch((e) => fail("invalid_chain", `root: ${(e as Error).message}`));
+  const { payload: root } = await jwtVerify(chain[0], keys, { ...rootOpts, issuer }).catch((e) => fail("invalid_chain", `root: ${(e as Error).message}`));
   const { hp, ...core } = root as JWTPayload & { hp?: HumanProof };
   await verifyHumanProof(hp as HumanProof, await rootChallenge(core), issuer, new URL(issuer).hostname);
   if (!isStr(root.jti) || !isStr(root.sub) || !isNat(root.exp)) fail("invalid_chain", "root lacks jti, sub or exp");
