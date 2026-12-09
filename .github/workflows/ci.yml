@@ -37,5 +37,7 @@ jobs:
       # npm run check ends with the dry-run build, so the bundles exist now.
       - name: Bundle size budget
         run: npm run check:size
+      # A new high advisory in a production dependency fails this run on purpose.
+      # The step runs after the check and never gates a deploy (Workers Builds deploys on its own).
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
