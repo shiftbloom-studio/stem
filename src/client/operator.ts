@@ -4,6 +4,14 @@
 
 const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => Array.from(root.querySelectorAll<T>(sel));
 
+/** A page that came back with form errors puts keyboard and screen-reader focus on the summary, whose links lead to the fields. */
+function errorSummary() {
+  const summary = document.querySelector<HTMLElement>("[data-error-summary]");
+  if (!summary) return;
+  summary.focus({ preventScroll: true });
+  summary.scrollIntoView({ block: "nearest" });
+}
+
 /** The secret shown once: a copy button, and a quiet "Copied." for screen readers. */
 function copyButtons() {
   for (const btn of $$<HTMLButtonElement>("[data-copy]")) {
@@ -83,6 +91,7 @@ function busyForms() {
 }
 
 export function operator() {
+  errorSummary();
   copyButtons();
   confirmDialogs();
   roleSelects();

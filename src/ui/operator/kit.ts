@@ -148,6 +148,7 @@ a.ob{background-image:none;color:#fff}
 .flash{border-radius:12px;background:var(--warm);border-left:3px solid var(--ink);padding:var(--s3) var(--s4);margin:0 0 var(--s5);font-size:15px}
 .flash.ok{border-left-color:var(--bloom)}
 .flash.err{border-left-color:var(--root);background:var(--blush)}
+.flash[data-error-summary]:focus{outline:2px solid var(--root);outline-offset:2px}
 .flash p{margin:0}.flash ul{margin:var(--s2) 0 0;padding-left:1.2em}
 .empty{border:1px dashed var(--ink40);border-radius:16px;padding:var(--s6) var(--s5);display:grid;gap:var(--s2);justify-items:start}
 .empty h2{margin:0;font-size:22px}
@@ -271,7 +272,7 @@ export type FieldError = { field: string; message: string };
 /** The summary above a form that failed: links to the first bad fields. */
 export function errorSummary(errors: FieldError[]) {
   if (!errors.length) return "";
-  return `<div class="flash err" role="alert"><p>${errors.length === 1 ? "One thing needs another look:" : "A few things need another look:"}</p><ul>${errors.map((e) => `<li><a href="#f-${esc(e.field)}">${esc(e.message)}</a></li>`).join("")}</ul></div>`;
+  return `<div class="flash err" role="alert" tabindex="-1" data-error-summary><p>${errors.length === 1 ? "One thing needs another look:" : "A few things need another look:"}</p><ul>${errors.map((e) => `<li><a href="#f-${esc(e.field)}">${esc(e.message)}</a></li>`).join("")}</ul></div>`;
 }
 
 export type FieldOpts = {

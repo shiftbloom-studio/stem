@@ -134,7 +134,7 @@ describe("apps and clients", () => {
     const html = await r.text();
     expect(r.status).toBe(422);
     expect(html.match(/aria-invalid="true"/g)!.length).toBeGreaterThanOrEqual(3);
-    expect(html).toContain('role="alert"');
+    expect(html).toContain('role="alert" tabindex="-1" data-error-summary');
     expect(html).toContain("Bad App");
     expect(html).toContain("http://insecure.example/cb");
     expect(audits("client.create").some((a) => a.summary.includes("Bad App"))).toBe(false);
