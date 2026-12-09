@@ -164,6 +164,8 @@ function signIn() {
 
   async function afterSignIn(data: unknown) {
     forgetCode();
+    // The countdown and its announcements belong to the code step only.
+    stopWait(); announce("");
     target = destination(data);
     const s = await client.getSession();
     const user = s.data?.user;
