@@ -109,8 +109,8 @@ export function deletePage(b: Base, p: Person, c: Counts, o: { errors?: FieldErr
   const owned = c.soleOwnerOf.length ? `<div class="warnbox" role="note"><p><strong>They are the only owner of ${esc(c.soleOwnerOf.join(", "))}.</strong> Those teams will have no owner afterwards. Add another owner first if the team should go on.</p></div>` : "";
   const form = confirmForm({
     action: `/operator/people/${uid}/delete`, csrf: b.csrf, title: `Delete the account of ${name}?`,
-    body: `<p>This removes the account, ${esc(parts.join(", "))}. Apps keep only what they stored themselves. It can't be undone, and a fresh passkey sign-in from the last 15 minutes is what lets you do it.</p>${owned}`,
-    extra: `<div class="form">${field({ name: "confirm1", label: "Type their email address to confirm", error: err(errors, "confirm1"), required: true, autocomplete: "off", hint: "Exactly as shown above the sessions on their page." })}${field({ name: "confirm2", label: "Type it once more", error: err(errors, "confirm2"), required: true, autocomplete: "off" })}</div>`,
+    body: `<p>This removes the account of <strong>${esc(p.user.email)}</strong>, ${esc(parts.join(", "))}. Apps keep only what they stored themselves. It can't be undone, and a fresh passkey sign-in from the last 15 minutes is what lets you do it.</p>${owned}`,
+    extra: `<div class="form">${field({ name: "confirm1", label: "Type their email address to confirm", error: err(errors, "confirm1"), required: true, autocomplete: "off", hint: "The address in bold above." })}${field({ name: "confirm2", label: "Type it once more", error: err(errors, "confirm2"), required: true, autocomplete: "off" })}</div>`,
     confirmLabel: "Delete account for good", cancelHref: `/operator/people/${uid}`, busyLabel: "Deleting…",
   });
   return confirmPage({ title: "Delete account", nav: "people", email: b.email, legal: b.legal, flash: b.flash, crumbs: crumbs([{ href: "/operator/people", label: "People" }, { href: `/operator/people/${uid}`, label: name }, { label: "Delete account" }]), form: (errors.length ? errorSummary(errors) : "") + form });
