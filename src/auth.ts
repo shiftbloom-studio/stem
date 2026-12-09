@@ -19,6 +19,7 @@ import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sea
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
 import { operatorActions, audit } from "./operator/audit";
+import { jwksOptions } from "./signing";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
 export const SCOPES: string[] = ["openid", "profile", "email", "offline_access", "orgs"];
@@ -232,8 +233,8 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         },
       }),
       jwt({
-        // New signing key every 90 days; old keys stay in the JWKS for 30 more days, longer than any signed token lives.
-        jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" }, rotationInterval: 60 * 60 * 24 * 90, gracePeriod: 60 * 60 * 24 * 30 },
+        // Signing algorithm from SIGNING_ALG (src/signing.ts); new key every 90 days, old keys stay in the JWKS 30 days more.
+        jwks: jwksOptions(env),
         jwt: { issuer: url.origin, expirationTime: "10m" },
         disableSettingJwtHeader: true,
       }),

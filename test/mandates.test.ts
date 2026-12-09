@@ -1,15 +1,16 @@
 // Mandates end to end: an agent asks, the person signs with a passkey, stem countersigns, the agent
 // narrows offline for sub-agents, apps authorize calls, the stop button and the shared budget hold.
 // The passkey is simulated in Node (P-256, same bytes a real authenticator sends).
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
-import { createHash, randomBytes, generateKeyPairSync, sign as nodeSign, type KeyObject } from "node:crypto";
-import { SignJWT, generateKeyPair, exportJWK, decodeJwt, type JWK, type JSONWebKeySet } from "jose";
+import { createHash, createPublicKey, randomBytes, generateKeyPairSync, sign as nodeSign, type KeyObject } from "node:crypto";
+import { SignJWT, generateKeyPair, exportJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
+import { MAX_DEPTH, coseToJwk, UnsupportedPasskey, resetMlDsaSupport } from "../src/mandates/plugin";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
-import { verifyMandate, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
+import { verifyMandate, verifyHumanProof, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
 // @ts-expect-error plain JS module
 import { newKey, requestJwt, derive, headers, proof } from "../tools/mandate-agent.mjs";
 
@@ -45,6 +46,7 @@ function makeEnv(extra: Partial<Env> = {}): Env {
     EMAIL_FROM: "stem <login@stem.test>",
     STEM_URL: ORIGIN,
     BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
+    SIGNING_ALG: process.env.STEM_TEST_SIGNING_ALG,
     MANDATE: fakeNamespace() as never,
     MANDATE_APPS: JSON.stringify({ [DROP]: { name: "drop", actions: { upload: "Upload files", list: "See the files it uploaded", delete: "Delete the files it uploaded" } } }),
     ...extra,
@@ -85,17 +87,37 @@ async function signIn(b: Browser, email: string) {
   return ((await r.json()) as { user: { id: string } }).user;
 }
 
-/** A platform authenticator in Node: a P-256 key, stored on the account like Better Auth stores it. */
+/** COSE algorithm ids of the ML-DSA parameter sets (label 3 of an AKP key, kty 7). */
+const COSE_ML_DSA = { "ML-DSA-44": -48, "ML-DSA-65": -49, "ML-DSA-87": -50 } as const;
+type PasskeyAlg = "ES256" | keyof typeof COSE_ML_DSA | "Ed448";
+/** CBOR: a negative integer from -24 down to -256 (one extra byte), and a byte string with a two-byte length. */
+const cborNeg = (n: number) => Buffer.from([0x38, -1 - n]);
+const cborBytes = (b: Buffer) => Buffer.concat([b.length < 256 ? Buffer.from([0x58, b.length]) : Buffer.from([0x59, b.length >> 8, b.length & 0xff]), b]);
+
+/** A platform authenticator in Node, stored on the account like Better Auth stores it. P-256 by default; ML-DSA as Chrome
+ * makes it when the server offers ML-DSA first ({1: 7, 3: -48, -1: pub}); Ed448 as a key type stem doesn't take. */
 class Passkey {
   id = b64u(randomBytes(16));
   counter = 0;
   key: KeyObject;
   cose: Buffer;
-  constructor(public uv = true) {
-    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    this.key = privateKey;
-    const jwk = publicKey.export({ format: "jwk" });
-    this.cose = Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x!, "base64url"), Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y!, "base64url")]);
+  constructor(public uv = true, public alg: PasskeyAlg = "ES256") {
+    if (alg === "ES256") {
+      const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+      this.key = privateKey;
+      const jwk = publicKey.export({ format: "jwk" });
+      this.cose = Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x!, "base64url"), Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y!, "base64url")]);
+    } else if (alg === "Ed448") {
+      const { privateKey, publicKey } = generateKeyPairSync("ed448");
+      this.key = privateKey;
+      // {1: 1 (OKP), 3: -8 (EdDSA), -1: 7 (Ed448), -2: x}
+      this.cose = Buffer.concat([Buffer.from([0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x07, 0x21]), cborBytes(Buffer.from(publicKey.export({ format: "jwk" }).x!, "base64url"))]);
+    } else {
+      const { privateKey, publicKey } = generateKeyPairSync(alg.toLowerCase() as "ml-dsa-44");
+      this.key = privateKey;
+      const pub = Buffer.from((publicKey.export({ format: "jwk" }) as { pub: string }).pub, "base64url");
+      this.cose = Buffer.concat([Buffer.from([0xa3, 0x01, 0x07, 0x03]), cborNeg(COSE_ML_DSA[alg]), Buffer.from([0x20]), cborBytes(pub)]);
+    }
   }
   enrol(env: Env, userId: string) {
     (env.DB as unknown as DatabaseSync).prepare(`insert into passkey (id, name, publicKey, userId, credentialID, counter, deviceType, backedUp, transports, createdAt) values (?, ?, ?, ?, ?, 0, 'singleDevice', 0, 'internal', ?)`)
@@ -105,7 +127,8 @@ class Passkey {
     this.counter++;
     const authData = Buffer.concat([createHash("sha256").update(rpId).digest(), Buffer.from([this.uv ? 0x05 : 0x01]), Buffer.from([0, 0, 0, this.counter])]);
     const clientData = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin, crossOrigin: false }));
-    const sig = nodeSign("sha256", Buffer.concat([authData, createHash("sha256").update(clientData).digest()]), this.key);
+    // ES256 signs SHA-256 and DER encodes; ML-DSA and Ed448 sign the bytes themselves, raw.
+    const sig = nodeSign(this.alg === "ES256" ? "sha256" : null, Buffer.concat([authData, createHash("sha256").update(clientData).digest()]), this.key);
     return { id: this.id, rawId: this.id, type: "public-key", clientExtensionResults: {}, response: { authenticatorData: b64u(authData), clientDataJSON: b64u(clientData), signature: b64u(sig) } };
   }
 }
@@ -124,6 +147,8 @@ async function approvedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<
   expect(ok.status).toBe(200);
   const c = (await (await agentPost(env, "/api/auth/mandates/collect", { request_id: req.request_id })).json()) as { status: string; mandate: string };
   expect(c.status).toBe("approved");
+  // mandates.mldsa.test.ts runs this whole file with the root signed by ML-DSA-65.
+  if (process.env.STEM_TEST_SIGNING_ALG) expect(decodeProtectedHeader(c.mandate).alg).toBe(process.env.STEM_TEST_SIGNING_ALG.split(",")[0]);
   return { chain: [c.mandate], key: agent, id: decodeJwt(c.mandate).jti as string };
 }
 
@@ -441,5 +466,153 @@ describe("mandates: the verifier on its own", () => {
     expect(allows([r({ path_prefix: "a/" })], { location: DROP, action: "upload", path: "a/1" })).toBe(true);
     expect(parseAuthorization("Mandate a~b~c")).toEqual(["a", "b", "c"]);
     expect(parseAuthorization("Bearer abc")).toBeNull();
+  });
+});
+
+describe("mandates: ML-DSA passkeys", () => {
+  // With webcrypto_modern_algorithms on, Better Auth offers ML-DSA first and Chrome makes an ML-DSA-44 passkey.
+  const env = makeEnv();
+  const gw = new MandateGateway(ctx as never, env);
+  const b = new Browser(env);
+  const pq = new Passkey(true, "ML-DSA-44");
+  beforeAll(async () => {
+    pq.enrol(env, (await signIn(b, "ada@example.com")).id);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    resetMlDsaSupport();
+  });
+
+  it("maps the three ML-DSA parameter sets from COSE to JWK", () => {
+    for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
+      const k = new Passkey(true, alg);
+      const jwk = coseToJwk(k.cose.toString("base64"));
+      expect(jwk).toEqual({ kty: "AKP", alg, pub: (createPublicKey(k.key).export({ format: "jwk" }) as { pub: string }).pub });
+    }
+    // An RSA key is taken only with RS256 (-257): {1: 3 (RSA), 3: -37 (PS256), -1: n, -2: e} is not.
+    const ps256 = Buffer.concat([Buffer.from([0xa4, 0x01, 0x03, 0x03]), cborNeg(-37), Buffer.from([0x20]), cborBytes(randomBytes(256)), Buffer.from([0x21, 0x43, 0x01, 0x00, 0x01])]);
+    expect(() => coseToJwk(ps256.toString("base64"))).toThrow(UnsupportedPasskey);
+  });
+
+  it("signs a mandate with an ML-DSA-44 passkey, and apps accept it", async () => {
+    const root = await approvedMandate(env, b, pq);
+    const hp = decodeJwt(root.chain[0]).hp as { jwk: JWK };
+    expect(hp.jwk).toMatchObject({ kty: "AKP", alg: "ML-DSA-44" });
+    const url = `${DROP}/api/upload`;
+    // A minute on: the gateway's JWKS cache, filled by the describes above with another stem's keys, has run out.
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    const h = await headers(root, "POST", url);
+    expect(await gw.authorize({ chain: parseAuthorization(h.authorization)!, pop: h["mandate-pop"], method: "POST", url, action: "upload", path: "screens/a.png", bytes: 1 })).toMatchObject({ allowed: true, mandate: root.id });
+  });
+
+  it("refuses a tampered ML-DSA signature, and fails closed where the runtime has no ML-DSA", async () => {
+    const challenge = b64u(randomBytes(32));
+    const a = pq.assert(challenge);
+    const hp = { id: pq.id, jwk: coseToJwk(pq.cose.toString("base64")), ...a.response };
+    await expect(verifyHumanProof(hp, challenge, ORIGIN, RP)).resolves.toBeUndefined();
+    const sig = Buffer.from(a.response.signature, "base64url");
+    sig[100] ^= 1;
+    await expect(verifyHumanProof({ ...hp, signature: b64u(sig) }, challenge, ORIGIN, RP)).rejects.toMatchObject({ code: "invalid_human_proof", message: "the passkey signature is wrong" });
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
+      String((args[2] as { name?: string }).name ?? args[2]).startsWith("ML-DSA") ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
+    await expect(verifyHumanProof(hp, challenge, ORIGIN, RP)).rejects.toMatchObject({ code: "unsupported_passkey" });
+  });
+
+  it("answers 400 with a sentence the page shows for a passkey type it can't use", async () => {
+    const c = new Browser(env);
+    const user = await signIn(c, "bob@example.com");
+    const ed448 = new Passkey(true, "Ed448");
+    ed448.enrol(env, user.id);
+    const agent = await newKey();
+    const ask = async () => ((await (await agentPost(env, "/api/auth/mandates/request", { request: await requestJwt(agent, { authorization_details: ROOT_RIGHTS, purpose: "x" }) })).json()) as { request_id: string }).request_id;
+    const id = await ask();
+    const only = await c.json("/api/auth/mandates/prepare", { request_id: id });
+    expect(only.status).toBe(400);
+    expect(((await only.json()) as { code: string }).code).toBe("UNSUPPORTED_PASSKEY");
+    // With a usable passkey next to it, only that one is offered, and signing with the other is a 400, not a 500.
+    const es = new Passkey();
+    es.enrol(env, user.id);
+    const prep = await c.json("/api/auth/mandates/prepare", { request_id: id });
+    const p = (await prep.json()) as { publicKey: { challenge: string; allowCredentials: { id: string }[] } };
+    expect(p.publicKey.allowCredentials.map((x) => x.id)).toEqual([es.id]);
+    const r = await c.json("/api/auth/mandates/approve", { request_id: id, response: ed448.assert(p.publicKey.challenge) });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ code: "UNSUPPORTED_PASSKEY", message: "This passkey can't sign mandates yet. Use another passkey." });
+  });
+
+  it("refuses ML-DSA passkeys in prepare and the gateway where the runtime has no ML-DSA-44", async () => {
+    const root = await approvedMandate(env, b, pq); // signed while the runtime had it
+    const c = new Browser(env);
+    new Passkey(true, "ML-DSA-44").enrol(env, (await signIn(c, "carol@example.com")).id);
+    const agent = await newKey();
+    const id = ((await (await agentPost(env, "/api/auth/mandates/request", { request: await requestJwt(agent, { authorization_details: ROOT_RIGHTS, purpose: "x" }) })).json()) as { request_id: string }).request_id;
+    // Only the passkey's parameter set goes away: in the ML-DSA-65 run the root's own signature stays verifiable.
+    resetMlDsaSupport();
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
+      (args[2] as { name?: string }).name === "ML-DSA-44" ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
+    const prep = await c.json("/api/auth/mandates/prepare", { request_id: id });
+    expect(prep.status).toBe(400);
+    expect(((await prep.json()) as { code: string }).code).toBe("UNSUPPORTED_PASSKEY");
+    // Two minutes on: the gateway's JWKS cache holds this stem's keys or none.
+    vi.useFakeTimers({ now: Date.now() + 122_000, toFake: ["Date"] });
+    const url = `${DROP}/api/upload`;
+    const h = await headers(root, "POST", url);
+    expect(await gw.authorize({ chain: parseAuthorization(h.authorization)!, pop: h["mandate-pop"], method: "POST", url, action: "upload", path: "screens/a.png", bytes: 1 })).toMatchObject({ allowed: false, reason: "unsupported_passkey" });
+  });
+});
+
+// Root plus MAX_DEPTH hops, every hop carrying the root's full rights: the largest chain stem issues. The whole chain travels in
+// the Authorization header, the proof in Mandate-PoP. Sizes are in docs/mandates.md. This describe has its own stem (request limits).
+describe("mandates: size of a full chain", () => {
+  const env = makeEnv();
+  const b = new Browser(env);
+  const pk = new Passkey();
+  const pq = new Passkey(true, "ML-DSA-44");
+  const measure = async (rights: Right[], key: Passkey = pk) => {
+    const root = await approvedMandate(env, b, key, { authorization_details: rights, del_max_depth: MAX_DEPTH });
+    let wallet = { chain: [...root.chain], key: root.key };
+    for (let i = 0; i < MAX_DEPTH; i++) {
+      const next = await newKey();
+      wallet = { chain: [...wallet.chain, await derive(wallet, { holder: next.pub, rights, ttl: 600 })], key: next };
+    }
+    const url = `${DROP}/api/upload`;
+    const h = await headers(wallet, "POST", url);
+    // Straight to the verifier with this stem's JWKS: the gateway caches one JWKS per isolate, shared with the describes above.
+    const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
+    const v = await verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url });
+    expect(v.depth).toBe(MAX_DEPTH);
+    const n = (t: string) => Buffer.byteLength(t);
+    const alone = await headers(root, "POST", url);
+    return { tokens: wallet.chain.length, root: n(wallet.chain[0]), hop: n(wallet.chain[1]), authorization: n(h.authorization), pop: n(h["mandate-pop"]), headers: n(h.authorization) + n(h["mandate-pop"]), rootAloneAuthorization: n(alone.authorization), rootAloneHeaders: n(alone.authorization) + n(alone["mandate-pop"]) };
+  };
+
+  it("fits Node's 16 KB header limit at the deepest level", async () => {
+    const user = await signIn(b, "ada@example.com");
+    pk.enrol(env, user.id);
+    pq.enrol(env, user.id);
+    const many: Right[] = Array.from({ length: 16 }, (_, i) => ({ type: "stem_mandate", locations: [DROP], actions: ["upload", "list", "delete"], path_prefix: `screens/project-${i}/`, max_bytes: 50_000_000 }));
+    const result = { alg: process.env.STEM_TEST_SIGNING_ALG || "EdDSA", typical: await measure(ROOT_RIGHTS), sixteenRights: await measure(many), mlDsa44Passkey: await measure(ROOT_RIGHTS, pq) };
+    console.log("[mandate chain sizes]", JSON.stringify(result));
+    expect(result.typical.tokens).toBe(MAX_DEPTH + 1);
+    expect(result.typical.headers).toBeLessThan(16_384);
+    expect(result.mlDsa44Passkey.headers).toBeLessThan(16_384);
+  });
+});
+
+describe("mandates: first call after a switch to ML-DSA-65", () => {
+  it("signs the root with ML-DSA-65 although an EdDSA key is the only live one", async () => {
+    const env = makeEnv({ SIGNING_ALG: "EdDSA" });
+    const b = new Browser(env);
+    const pk = new Passkey();
+    pk.enrol(env, (await signIn(b, "ada@example.com")).id);
+    await b.fetch("/api/auth/jwks"); // the EdDSA key exists
+    const switched = { ...env, SIGNING_ALG: "ML-DSA-65" };
+    const sb = new Browser(switched);
+    sb.cookies = b.cookies;
+    const root = await approvedMandate(switched, sb, pk);
+    expect(decodeProtectedHeader(root.chain[0]).alg).toBe("ML-DSA-65");
   });
 });

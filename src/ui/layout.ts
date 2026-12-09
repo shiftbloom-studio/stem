@@ -9,8 +9,8 @@ import { esc } from "./html";
 /** Source link: people using stem over a network are offered the source. Forks: point this at your repo. */
 export const SOURCE_URL = "https://github.com/shiftbloom-studio/stem";
 
-const css = `
-:root{--bloom:#FF2E52;--root:#C81040;--petal:#FF8FAB;--blush:#FFE9EF;--ink:#1A1216;--ink60:rgba(26,18,22,.66);--ink40:rgba(26,18,22,.42);--line:#E4DADB;--paper:#F6F1EE;--warm:#EEE6E2;--field:#FBF8F6;
+export const css = `
+:root{--bloom:#FF2E52;--root:#C81040;--petal:#FF8FAB;--blush:#FFE9EF;--ink:#1A1216;--ink60:rgba(26,18,22,.66);--ink40:rgba(26,18,22,.42);--line:#E4DADB;--paper:#F6F1EE;--warm:#EEE6E2;--field:#FBF8F6;--btn:#C81040;--btn-hover:#A30D33;--btn-active:#6A0720;--btn-off:#DDD3D5;
 --display:"Clash Display",ui-sans-serif,system-ui,sans-serif;--sans:"General Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 --ease:cubic-bezier(.22,1.1,.36,1);--settle:cubic-bezier(.4,0,.2,1)}
 *{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
@@ -28,22 +28,25 @@ main{flex:1}
 h1,h2{font-family:var(--display);font-weight:600;letter-spacing:-.025em;line-height:1.04;margin:0}
 h1{font-size:clamp(34px,5vw,56px)}h2{font-size:22px;line-height:1.15}
 .lead{font-size:17px;color:var(--ink60);margin:16px 0 0;max-width:32em}
-.btn{appearance:none;border:0;border-radius:999px;background:var(--bloom);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.btn:hover{background:var(--root);background-size:auto}.btn:active{transform:scale(.97)}.btn[disabled]{opacity:.55;cursor:default}
-.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}
-.btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
+.btn{appearance:none;border:0;border-radius:999px;background:var(--btn);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;min-height:44px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:hover{background:var(--btn-hover);background-size:auto}.btn:active{background:var(--btn-active);transform:scale(.97)}.btn[disabled]{background:var(--btn-off);color:var(--ink60);cursor:default;transform:none}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}.btn.ghost:active{background:var(--ink60);color:#fff}.btn.ghost[disabled]{background:transparent;color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}
+.btn[aria-busy=true]{cursor:progress}.btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
 .linkbtn{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--root);cursor:pointer}.linkbtn:hover{text-decoration:underline}
-.btn:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--root);outline-offset:2px}
-input,textarea,select{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
+.btn:focus-visible,a:focus-visible,button:focus-visible,#resend-check:focus-visible{outline:2px solid var(--root);outline-offset:2px}
+input,textarea,select{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--ink60);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
 input:focus,textarea:focus,select:focus{outline:0;border-color:var(--bloom);box-shadow:0 0 0 3px var(--blush)}
 input[type=checkbox]{width:auto;padding:0;accent-color:var(--bloom)}
 input.code{font:500 26px/1.2 var(--mono);letter-spacing:.32em;text-align:center}
 label.f{display:grid;gap:6px;font:500 14px/1.3 var(--sans)}
 .panel{background:var(--warm);border-radius:20px;padding:clamp(20px,3vw,32px)}
 .stack{display:grid;gap:16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.resend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}.resend .linkbtn{min-height:44px;padding:0 8px}
+.btn[aria-disabled=true]{cursor:default}.btn.ghost[aria-disabled=true]{color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}.btn.ghost[aria-disabled=true]:hover{background:transparent;color:var(--ink60)}.btn.ghost[aria-disabled=true]:active{transform:none;background:transparent}
 .small{font-size:13px;color:var(--ink60);margin:0}
-.err{color:var(--root);font-size:14px;margin:0}
-.or{display:flex;align-items:center;gap:12px;color:var(--ink40);font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.err{color:var(--root);font-size:14px;margin:0}.nojs{margin-top:24px}
+.or{display:flex;align-items:center;gap:12px;color:var(--ink60);font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .seedlist{list-style:none;padding:0;margin:0;display:grid;gap:10px}.seedlist li{position:relative;padding-left:20px}.seedlist li:before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--bloom)}
 .split{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(24px,5vw,64px);padding:clamp(32px,6vw,72px) 0 0;align-items:start}
 @media (max-width:780px){.split{grid-template-columns:1fr}}
@@ -88,6 +91,9 @@ export type PageOpts = {
 
 const STUDIO = `<a class="sb" href="https://shiftbloom.studio" aria-label="shiftbloom studio">shiftbloom<span>studio</span><i>.</i></a>`;
 
+/** Shown only when scripts are off. The forms and buttons on these pages all run in /assets/app.js. */
+const NEEDS_JS = `<noscript><p class="err nojs"><strong>This page needs JavaScript for passkeys, email codes and every button.</strong> Turn it on for this site and reload; the privacy policy, imprint and source code still open without it.</p></noscript>`;
+
 export function topbar(right = "") {
   return `<header class="top"><a class="brand" href="/" aria-label="stem, shiftbloom studio">${bloomSvg({ size: 30, id: "tb" })}<span class="word">stem<i>.</i></span></a>${right}</header>`;
 }
@@ -105,5 +111,5 @@ export function page(o: PageOpts, body: string, right = "") {
 <meta name="theme-color" content="#F6F1EE"><meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/fonts.css"><style>${css}${o.css || ""}</style>
 ${o.page ? `<script src="/assets/app.js" defer></script>` : ""}${o.turnstile || o.clearance ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}
-</head><body${o.page ? ` data-page="${esc(o.page)}"` : ""}${data}>${o.before || ""}<div class="wrap${o.wrapClass ? ` ${esc(o.wrapClass)}` : ""}">${topbar(right)}<main>${body}${o.clearance ? `<div class="cf-turnstile" data-sitekey="${esc(o.clearance)}" data-action="clearance" data-appearance="interaction-only" data-theme="light" data-size="flexible" style="margin-top:24px"></div>` : ""}</main>${footer(lang, !!o.legal)}</div></body></html>`;
+</head><body${o.page ? ` data-page="${esc(o.page)}"` : ""}${data}>${o.before || ""}<div class="wrap${o.wrapClass ? ` ${esc(o.wrapClass)}` : ""}">${topbar(right)}<main>${o.page && o.page !== "landing" && o.page !== "operator" ? NEEDS_JS : ""}${body}${o.clearance ? `<div class="cf-turnstile" data-sitekey="${esc(o.clearance)}" data-action="clearance" data-appearance="interaction-only" data-theme="light" data-size="flexible" style="margin-top:24px"></div>` : ""}</main>${footer(lang, !!o.legal)}</div></body></html>`;
 }

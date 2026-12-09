@@ -223,7 +223,7 @@ export function apiRoutes() {
     let clientId: string;
     try {
       const jwks = (await c.get("auth").api.getJwks()) as unknown as JSONWebKeySet;
-      const { payload } = await jwtVerify(token, createLocalJWKSet(jwks), { issuer: new URL(c.env.STEM_URL).origin, audience: directoryAudience(c.env) });
+      const { payload } = await jwtVerify(token, createLocalJWKSet(jwks), { issuer: new URL(c.env.STEM_URL).origin, audience: directoryAudience(c.env), algorithms: ["EdDSA", "ML-DSA-65"] });
       const scopes = String(payload.scope || "").split(" ");
       // Client-credentials tokens only: sub is the client itself, never a user.
       if (!scopes.includes(DIRECTORY_SCOPE) || !payload.client_id || payload.sub !== payload.client_id) return err(c, 403, "insufficient_scope");

@@ -250,6 +250,25 @@ describe("stem", () => {
     refreshToken = refreshed.refresh_token;
   });
 
+  it("still refreshes a refresh token written before the 1.8 upgrade", async () => {
+    // 1.7.28 rows have no grantId, acr or amr. Take a fresh row, blank what 1.8 added, then use the refresh grant.
+    const { verifier, challenge } = pkce();
+    const q = new URLSearchParams({ response_type: "code", client_id: client.client_id, redirect_uri: CALLBACK, scope: "openid profile email offline_access", state: "s", nonce: "n", code_challenge: challenge, code_challenge_method: "S256", resource: API });
+    const code = new URL((await browser.fetch(`/api/auth/oauth2/authorize?${q}`)).headers.get("location")!).searchParams.get("code")!;
+    const basic = "Basic " + btoa(`${client.client_id}:${client.client_secret}`);
+    const post = (body: Record<string, string>) => browser.fetch("/api/auth/oauth2/token", { method: "POST", headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+    const first = (await (await post({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, resource: API })).json()) as { refresh_token: string };
+    const db = env.DB as unknown as DatabaseSync;
+    db.exec(`update "oauthRefreshToken" set "grantId" = null, "acr" = null, "amr" = null`);
+    db.exec(`update "oauthAccessToken" set "grantId" = null, "act" = null, "accessTokenClaims" = null`);
+    const rr = await post({ grant_type: "refresh_token", refresh_token: first.refresh_token, resource: API });
+    const next = (await rr.json()) as { access_token: string; refresh_token: string };
+    expect(rr.status, JSON.stringify(next)).toBe(200);
+    expect(next.access_token).toBeTruthy();
+    expect(next.refresh_token).not.toBe(first.refresh_token);
+    expect((await post({ grant_type: "refresh_token", refresh_token: next.refresh_token, resource: API })).status).toBe(200);
+  });
+
   it("exports a person's data without secrets", async () => {
     const r = await browser.fetch("/api/auth/stem/export");
     expect(r.status).toBe(200);
