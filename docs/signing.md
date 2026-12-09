@@ -17,8 +17,8 @@ ML-DSA runs in the Workers WebCrypto implementation, which has it only behind th
 
 Without the flag, stem cannot create or use an ML-DSA key. With `SIGNING_ALG=ML-DSA-65` (or a list containing it) and no flag:
 
-- `/api/auth/jwks` and `/api/auth/oauth2/token` answer 500;
-- the log says `NotSupportedError: Unrecognized key generation algorithm "ML-DSA-65" requested.`;
+- every `/api/auth/*` request answers 503, sign-in included (see Failing closed);
+- the log says `SIGNING_ALG=ML-DSA-65 needs the webcrypto_modern_algorithms compatibility flag`;
 - discovery still answers 200 and still lists `ML-DSA-65`.
 
 The flag changes nothing for EdDSA, ES256, RSA, HMAC, HKDF or AES-GCM (checked on a local workerd). An app on Workers that verifies ML-DSA-65 tokens with jose needs the same flag, or a verifier that bundles its own ML-DSA code.
@@ -45,7 +45,7 @@ One client can move first: set `idTokenSignedResponseAlg` to `ML-DSA-65` on its 
 The flag was tested on a local workerd and under Node, not yet on Cloudflare itself. Checks, by step:
 
 1. (step 5) `GET /.well-known/openid-configuration` returns 200 and lists both algorithms.
-2. (step 5) `GET /api/auth/jwks` returns 200 with an `AKP` key (`alg: ML-DSA-65`) next to the EdDSA key. A 500 here means the flag is not in effect: set `SIGNING_ALG` back to empty.
+2. (step 5) `GET /api/auth/jwks` returns 200 with an `AKP` key (`alg: ML-DSA-65`) next to the EdDSA key. A 503 here means the flag is not in effect: set `SIGNING_ALG` back to empty.
 3. (step 6) A client-credentials token has header `alg: ML-DSA-65` and the directory API accepts it.
 4. (step 6) `userinfo` with an access token from a sign-in returns 200.
 5. (step 6) Logout with `id_token_hint` (`/api/auth/oauth2/end-session`) works.
@@ -64,4 +64,4 @@ The flag was tested on a local workerd and under Node, not yet on Cloudflare its
 
 - Every `/api/auth/*` request first makes sure the signer's key exists (remembered per isolate for 60 seconds, or until the signer expires if sooner). If that fails, the request answers **503** and never reaches Better Auth. Reason: Better Auth would otherwise sign with the newest live key of another algorithm (EdDSA) while discovery advertises ML-DSA-65. The log line is `SIGNING_ALG=ML-DSA-65 needs the webcrypto_modern_algorithms compatibility flag` when key generation is rejected as unsupported, and the real error otherwise. Discovery (`/.well-known/*`) stays up and still lists the configured algorithm.
 - Mandate roots are checked after signing: a root whose header `alg` is not the configured signer is refused.
-- **A wrong `SIGNING_ALG` that reaches runtime stops every `/api/auth` route, sign-in included.** The deploy render step (`scripts/render-config.mjs`) prevents that: it accepts only empty, `EdDSA`, `ML-DSA-65` or a comma list of those without duplicates, and fails the build otherwise. Setting the variable in the Cloudflare dashboard skips that check, so set it in the build variables.
+- **A wrong `SIGNING_ALG` that reaches runtime stops stem.** The value is read when the auth instance is built, so every route that builds one answers 500: `/api/auth` with sign-in, discovery, the pages, the directory API, and the cron fails. The deploy render step (`scripts/render-config.mjs`) prevents that: it accepts only empty, `EdDSA`, `ML-DSA-65` or a comma list of those without duplicates, and fails the build otherwise. Setting the variable in the Cloudflare dashboard skips that check, so set it in the build variables.
