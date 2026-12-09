@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { bloomSvg } from "../bloom";
 import { esc } from "./html";
+import { SEND_INTERVAL_MS } from "../limits";
 import { page, SOURCE_URL } from "./layout";
 
 export type Ui = { legal: boolean; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean };
@@ -59,31 +60,36 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
   </div>
   <div class="panel">
     <div class="stack" id="step-start">
-      <button class="btn wide" type="button" id="passkey-btn"${stepUp ? " data-step-up" : ""} hidden>${stepUp ? "Confirm with your passkey" : "Sign in with a passkey"}</button>
+      <button class="btn wide" type="button" id="passkey-btn" data-busy="Waiting for your passkey…"${stepUp ? " data-step-up" : ""} hidden>${stepUp ? "Confirm with your passkey" : "Sign in with a passkey"}</button>
       <div class="or" id="passkey-or" hidden>or</div>
       <form class="stack" id="email-form" novalidate>
         <label class="f">Email address<input type="email" name="email" id="email" required autocomplete="username webauthn" inputmode="email" maxlength="254" placeholder="you@example.com"${stepUp ? ` value="${esc(stepUp.email)}"` : ""}></label>
         ${ui.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(ui.turnstileSiteKey)}" data-action="send-code" data-theme="light" data-size="flexible"></div>` : ""}
-        <button class="btn wide" type="submit">Email me a code</button>
+        <button class="btn wide" type="submit" data-busy="Sending…">Email me a code</button>
       </form>
     </div>
-    <form class="stack" id="code-form" hidden novalidate>
+    <form class="stack" id="code-form" hidden novalidate data-resend-ms="${SEND_INTERVAL_MS}">
       <p style="margin:0">We sent a six-digit code to <strong id="sent-to"></strong>. It works for ten minutes.</p>
       <label class="f">Code<input class="code" name="otp" id="otp" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
-      <button class="btn wide" type="submit">Sign in</button>
-      <p class="small">Nothing there? Check your spam folder, or <button class="linkbtn" type="button" id="restart">use a different address</button>.</p>
+      <button class="btn wide" type="submit" data-busy="Checking…">Sign in</button>
+      <div class="resend">
+        <button class="btn ghost sm" type="button" id="resend" aria-disabled="true" data-busy="Sending…">Send a new code</button>
+        <button class="linkbtn" type="button" id="restart">Use a different address</button>
+      </div>
+      <p class="small">Codes can take a minute to arrive. Look in spam first, then ask for a new one.</p>
     </form>
     <form class="stack" id="name-form" hidden novalidate>
       <p style="margin:0"><strong>One more thing.</strong> What should apps call you?</p>
       <label class="f">Your name<input name="name" id="name" required autocomplete="name" maxlength="80"></label>
-      <button class="btn wide" type="submit">Continue</button>
+      <button class="btn wide" type="submit" data-busy="Saving…">Continue</button>
     </form>
     <div class="stack" id="passkey-offer" hidden>
       <p style="margin:0"><strong>Skip the code next time.</strong> Add a passkey and this device signs you in with Face ID, a fingerprint or your PIN.</p>
-      <button class="btn wide" type="button" id="add-passkey">Add a passkey</button>
+      <button class="btn wide" type="button" id="add-passkey" data-busy="Adding…">Add a passkey</button>
       <button class="btn ghost wide" type="button" id="skip-passkey">Not now</button>
     </div>
     <p class="err" id="error" role="alert" hidden></p>
+    <p class="sr" id="live" role="status" aria-live="polite"></p>
     <p class="small" style="margin-top:18px">By signing in you agree that we store what's described in the ${ui.legal ? `<a href="/privacy">privacy policy</a>` : "privacy policy"}. No tracking, no ads.</p>
   </div>
 </section>`,
