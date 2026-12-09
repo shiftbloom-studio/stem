@@ -57,10 +57,11 @@ describe("staged rollout", () => {
     expect(algOf(t0.access_token)).toBe("EdDSA");
     expect((await discovery(b)).id_token_signing_alg_values_supported).toEqual(["EdDSA"]);
 
-    // 1b. Rough edge: SIGNING_ALG=ML-DSA-65 alone, with a live EdDSA key not listed. Better Auth keeps the latest live key,
-    // so EdDSA keeps signing. The old algorithm must stay in the list until its key is gone.
+    // 1b. A single other value switches too. Left to Better Auth 1.8.0-beta.13 alone, the live EdDSA key (not in
+    // keyPairConfigs) would keep signing; src/signing.ts mints the signer's key first. Back to EdDSA afterwards.
     const solo = asEnv("ML-DSA-65");
-    expect(algOf((await codeFlow(solo, client, API)).access_token)).toBe("EdDSA");
+    expect(algOf((await codeFlow(solo, client, API)).access_token)).toBe("ML-DSA-65");
+    expect(algOf((await codeFlow(asEnv("EdDSA"), client, API)).access_token)).toBe("EdDSA");
 
     // 2. Publish ML-DSA-65 as well, keep signing EdDSA.
     const s2 = asEnv("EdDSA,ML-DSA-65");

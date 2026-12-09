@@ -88,6 +88,20 @@ describe("ML-DSA-65 through Better Auth", () => {
     expect(t.access_token.length).toBeGreaterThan(4000);
   });
 
+  it("rotates: a new ML-DSA-65 key signs once the old one expires; the old one stays published for the grace period", async () => {
+    const db = env.DB as unknown as DatabaseSync;
+    const kid = (t: string) => decodeProtectedHeader(t).kid as string;
+    const before = kid((await codeFlow(b, client, API)).access_token);
+    const day = 24 * 3600 * 1000;
+    db.prepare("update jwks set expiresAt = ?").run(new Date(Date.now() - day).toISOString());
+    const after = kid((await codeFlow(b, client, API)).access_token);
+    expect(after).not.toBe(before);
+    expect((await jwksOf(b)).keys.map((k) => k.kid).sort()).toEqual([before, after].sort());
+    // Past the 30 day grace period the old key leaves the JWKS.
+    db.prepare("update jwks set expiresAt = ? where id = ?").run(new Date(Date.now() - 31 * day).toISOString(), before);
+    expect((await jwksOf(b)).keys.map((k) => k.kid)).toEqual([after]);
+  });
+
   it("userinfo, introspect, revoke and end-session work through Better Auth's own verification", async () => {
     const jwtTokens = await codeFlow(b, client, API);
     const opaque = await codeFlow(b, client);
