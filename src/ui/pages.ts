@@ -76,6 +76,7 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
         <button class="btn ghost sm" type="button" id="resend" aria-disabled="true" data-busy="Sending…">Send a new code</button>
         <button class="linkbtn" type="button" id="restart">Use a different address</button>
       </div>
+      <div id="resend-check"></div>
       <p class="small">Codes can take a minute to arrive. Look in spam first, then ask for a new one.</p>
     </form>
     <form class="stack" id="name-form" hidden novalidate>

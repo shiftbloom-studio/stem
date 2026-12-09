@@ -6,7 +6,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
-import { PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -237,12 +237,30 @@ function signIn() {
   }));
   void passkeyAutofill();
 
-  const hasCaptcha = () => !!$("email-form")?.querySelector(".cf-turnstile");
-  const captchaToken = () => ($("email-form")?.querySelector<HTMLInputElement>("[name=cf-turnstile-response]")?.value || "").trim();
+  // The page has at most one widget. On the code step it can sit next to the resend control, so a person
+  // can see it when Cloudflare wants a tick. Rendering is explicit there: the node is emptied (remove),
+  // moved, then rendered again. Never two widgets with the same sitekey.
+  type Turnstile = { render: (el: HTMLElement, o: Record<string, unknown>) => string; remove: (el: HTMLElement) => void; reset: () => void };
+  const ts = () => (window as unknown as { turnstile?: Turnstile }).turnstile;
+  const widget = () => document.querySelector<HTMLElement>(".cf-turnstile");
+  const hasCaptcha = () => !!widget();
+  const captchaToken = () => (document.querySelector<HTMLInputElement>("[name=cf-turnstile-response]")?.value || "").trim();
+  const home = (() => { const w = widget(); return w?.parentNode ? { parent: w.parentNode, before: w.nextSibling } : null; })();
+  const widgetAtResend = () => !!$("resend-check")?.contains(widget());
+  function placeWidget(atResend: boolean, appearance: "always" | "interaction-only") {
+    const w = widget(), t = ts(), spot = $("resend-check");
+    if (!w || !t || !spot || !home) return false;
+    try { t.remove(w); } catch {}
+    if (atResend) spot.appendChild(w); else home.parent.insertBefore(w, home.before);
+    try { t.render(w, { sitekey: w.dataset.sitekey, action: w.dataset.action, theme: "light", size: "flexible", appearance }); } catch { return false; }
+    return true;
+  }
+  const moveWidgetToResend = () => widgetAtResend() || placeWidget(true, "interaction-only");
+  const putWidgetBack = () => { if (widgetAtResend()) placeWidget(false, "always"); };
   async function requestCode(captcha: string) {
     const res = await client.emailOtp.sendVerificationOtp({ email, type: "sign-in" }, captcha ? { headers: { "x-captcha-response": captcha } } : undefined);
     // A token works once. Get the next one ready, for a resend.
-    (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
+    ts()?.reset();
     return res;
   }
 
@@ -278,8 +296,20 @@ function signIn() {
     const otp = $<HTMLInputElement>("otp");
     void busy(resendBtn, async () => {
       fail(null);
-      const captcha = captchaToken();
-      if (hasCaptcha() && !captcha) { fail("The bot check isn't ready yet. Give it a few seconds, then try again."); return; }
+      // Every send needs a fresh token. Without one, bring the widget into view and send once it has solved.
+      const waitStart = Date.now();
+      let captcha = "";
+      for (;;) {
+        captcha = captchaToken();
+        const step = resendCaptchaStep({ hasWidget: hasCaptcha(), token: captcha, shown: widgetAtResend(), waitedMs: Date.now() - waitStart });
+        if (step === "send") break;
+        if (step === "give-up") { fail(CAPTCHA_FAILED_MESSAGE); return; }
+        if (step === "show") {
+          if (!moveWidgetToResend()) { fail(CAPTCHA_FAILED_MESSAGE); return; }
+          announce(CAPTCHA_NEEDED_MESSAGE);
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
       const res = await requestCode(captcha);
       if (res.error) {
         const f = sendFailure(res.error as ApiError);
@@ -335,7 +365,7 @@ function signIn() {
     if (i.value.length === 6) codeForm?.requestSubmit();
   });
 
-  $("restart")?.addEventListener("click", () => { stopWait(); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
+  $("restart")?.addEventListener("click", () => { stopWait(); putWidgetBack(); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
 
   nameForm?.addEventListener("submit", (ev) => {
     ev.preventDefault();

@@ -30,6 +30,24 @@ export function resendAnnouncement(ms: number): string {
   return s >= 60 ? "You can ask for a new code in a minute." : `You can ask for a new code in ${s} seconds.`;
 }
 
+/** How long a resend waits for the bot check before it gives up and says so. */
+export const CAPTCHA_WAIT_MS = 60_000;
+
+export type CaptchaStep = "send" | "show" | "wait" | "give-up";
+
+/**
+ * What a resend does about the bot check. Every send needs a fresh token when the page has a widget.
+ * Without a token the widget is brought next to the resend control (once), then we wait for it, up to `maxMs`.
+ */
+export function resendCaptchaStep(s: { hasWidget: boolean; token: string; shown: boolean; waitedMs: number; maxMs?: number }): CaptchaStep {
+  if (!s.hasWidget || s.token) return "send";
+  if (s.waitedMs >= (s.maxMs ?? CAPTCHA_WAIT_MS)) return "give-up";
+  return s.shown ? "wait" : "show";
+}
+
+export const CAPTCHA_NEEDED_MESSAGE = "One more check before we send a new code. If a box appears below, tick it and the code goes out by itself.";
+export const CAPTCHA_FAILED_MESSAGE = "The bot check didn't finish. Reload the page, or use a different address, then try again.";
+
 export type SendFailure = {
   message: string;
   /** "later": try again after the usual wait. "tomorrow": the daily allowance is used up, stop offering. */

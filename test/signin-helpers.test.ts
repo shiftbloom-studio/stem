@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, expect } from "vitest";
-import { DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure } from "../src/client/signin-helpers";
+import { CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure } from "../src/client/signin-helpers";
 import { SEND_INTERVAL_MS } from "../src/limits";
 
 describe("sign-in helpers", () => {
@@ -49,5 +49,19 @@ describe("sign-in helpers", () => {
     expect(passkeyTimedOut(err, PASSKEY_IDLE_MS + 1)).toBe(true);
     expect(passkeyTimedOut(err, 2_000)).toBe(false);
     expect(passkeyTimedOut({ message: "network down" }, 60_000)).toBe(false);
+  });
+});
+
+describe("resend and the bot check", () => {
+  const base = { hasWidget: true, token: "", shown: false, waitedMs: 0 };
+  it("sends straight away without a widget or with a fresh token", () => {
+    expect(resendCaptchaStep({ ...base, hasWidget: false })).toBe("send");
+    expect(resendCaptchaStep({ ...base, token: "abc" })).toBe("send");
+  });
+  it("shows the widget once, then waits, then gives up", () => {
+    expect(resendCaptchaStep(base)).toBe("show");
+    expect(resendCaptchaStep({ ...base, shown: true, waitedMs: 5_000 })).toBe("wait");
+    expect(resendCaptchaStep({ ...base, shown: true, waitedMs: CAPTCHA_WAIT_MS })).toBe("give-up");
+    expect(resendCaptchaStep({ ...base, waitedMs: 10_000, maxMs: 10_000 })).toBe("give-up");
   });
 });
