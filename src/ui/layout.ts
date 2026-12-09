@@ -9,8 +9,8 @@ import { esc } from "./html";
 /** Source link: people using stem over a network are offered the source. Forks: point this at your repo. */
 export const SOURCE_URL = "https://github.com/shiftbloom-studio/stem";
 
-const css = `
-:root{--bloom:#FF2E52;--root:#C81040;--petal:#FF8FAB;--blush:#FFE9EF;--ink:#1A1216;--ink60:rgba(26,18,22,.66);--ink40:rgba(26,18,22,.42);--line:#E4DADB;--paper:#F6F1EE;--warm:#EEE6E2;--field:#FBF8F6;
+export const css = `
+:root{--bloom:#FF2E52;--root:#C81040;--petal:#FF8FAB;--blush:#FFE9EF;--ink:#1A1216;--ink60:rgba(26,18,22,.66);--ink40:rgba(26,18,22,.42);--line:#E4DADB;--paper:#F6F1EE;--warm:#EEE6E2;--field:#FBF8F6;--btn:#C81040;--btn-hover:#A30D33;--btn-active:#6A0720;--btn-off:#DDD3D5;
 --display:"Clash Display",ui-sans-serif,system-ui,sans-serif;--sans:"General Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 --ease:cubic-bezier(.22,1.1,.36,1);--settle:cubic-bezier(.4,0,.2,1)}
 *{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
@@ -28,9 +28,9 @@ main{flex:1}
 h1,h2{font-family:var(--display);font-weight:600;letter-spacing:-.025em;line-height:1.04;margin:0}
 h1{font-size:clamp(34px,5vw,56px)}h2{font-size:22px;line-height:1.15}
 .lead{font-size:17px;color:var(--ink60);margin:16px 0 0;max-width:32em}
-.btn{appearance:none;border:0;border-radius:999px;background:var(--bloom);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.btn:hover{background:var(--root);background-size:auto}.btn:active{transform:scale(.97)}.btn[disabled]{opacity:.55;cursor:default}
-.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}
+.btn{appearance:none;border:0;border-radius:999px;background:var(--btn);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:hover{background:var(--btn-hover);background-size:auto}.btn:active{background:var(--btn-active);transform:scale(.97)}.btn[disabled]{background:var(--btn-off);color:var(--ink60);cursor:default;transform:none}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}.btn.ghost:active{background:var(--ink60);color:#fff}.btn.ghost[disabled]{background:transparent;color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}
 .btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
 .linkbtn{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--root);cursor:pointer}.linkbtn:hover{text-decoration:underline}
 .btn:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--root);outline-offset:2px}
