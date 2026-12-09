@@ -33,6 +33,7 @@ describe("AppGateway over a service binding", () => {
     const res = await bare.fetch("https://stem.example.com/health");
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "gateway_needs_app" });
+    // workerd logs "uncaught exception ... gateway_needs_app" for the throw inside the entrypoint even though we handle it here. Expected.
     const error = await bare.roles().then(() => null, (e: unknown) => e);
     expect(error).toMatchObject({ code: "gateway_needs_app", status: 403 });
   });
