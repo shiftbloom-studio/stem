@@ -98,6 +98,8 @@ npx wrangler secret put SECRETS_KEK         # optional, 32 random bytes base64: 
 npm run deploy
 ```
 
+**Upgrading Better Auth to 1.8 (beta).** Migration `0008_better_auth_1_8.sql` adds columns the new OAuth provider reads on every token request. Run `npm run db:migrate` *before* you deploy this version. Older code keeps working with the new columns, so the order is safe to repeat or roll back.
+
 Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 
 | Setting | Meaning |

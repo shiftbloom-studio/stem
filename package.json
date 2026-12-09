@@ -29,11 +29,11 @@
     "db:migrate:local": "node scripts/render-config.mjs --example && wrangler d1 migrations apply stem-db --local -c wrangler.local.jsonc"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "1.7.28",
-    "@better-auth/passkey": "1.7.28",
+    "@better-auth/oauth-provider": "1.8.0-beta.13",
+    "@better-auth/passkey": "1.8.0-beta.13",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.1.0",
-    "better-auth": "1.7.28",
+    "better-auth": "1.8.0-beta.13",
     "hono": "^4.13.23",
     "jose": "^6.2.18"
   },
