@@ -42,6 +42,7 @@ let cached: { at: number; jwks: JSONWebKeySet } | null = null;
 /** stem's own public keys. Cached per isolate for a minute; a rotation shows up within that. */
 async function ownJwks(env: Env): Promise<JSONWebKeySet> {
   if (cached && Date.now() - cached.at < 60_000) return cached.jwks;
+  // Verifying needs the published keys only. The signing guard (src/signing.ts) stays on the routes that sign.
   const jwks = (await createAuth(env).api.getJwks()) as unknown as JSONWebKeySet;
   cached = { at: Date.now(), jwks };
   return jwks;

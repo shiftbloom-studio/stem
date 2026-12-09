@@ -37,7 +37,7 @@ What stem adds on top, and the drafts don't cover: the root is signed by the per
 
    stem answers with `request_id`, `user_code`, `approve_url` and `expires_in` (10 minutes). Only apps and actions listed in `MANDATE_APPS` are accepted.
 
-2. **You approve.** The agent shows you the link and the code. The page at `/mandates/approve` shows the terms in plain words and the same code. "Approve with your passkey" fetches the exact mandate from `/api/auth/mandates/prepare` (the page checks that its hash is the challenge), your passkey signs it, and `/api/auth/mandates/approve` checks the signature against your stored passkey, runs the same check every app runs, countersigns with stem's signing key and opens the mandate's Durable Object. An account without a passkey is asked to add one first.
+2. **You approve.** The agent shows you the link and the code. The page at `/mandates/approve` shows the terms in plain words and the same code. "Approve with your passkey" fetches the exact mandate from `/api/auth/mandates/prepare` (the page checks that its hash is the challenge), your passkey signs it, and `/api/auth/mandates/approve` checks the signature against your stored passkey, runs the same check every app runs, countersigns with stem's signing key and opens the mandate's Durable Object. An account without a passkey is asked to add one first. Passkeys whose key stem can't put into a mandate (an unknown key type, or ML-DSA on a runtime without it) are not offered; signing with one answers 400 `UNSUPPORTED_PASSKEY` with a sentence the page shows.
 
 3. **The agent collects** the root with `POST /api/auth/mandates/collect` `{ "request_id" }`: `pending`, `denied`, `expired`, or `approved` with `mandate`. The root is bound to the agent's key, so the request id alone is worth nothing to anyone else.
 
@@ -92,7 +92,7 @@ const s = await env.MANDATES.status(mandateId);
 
 **Offline:** `src/mandates/verify.ts` depends on `jose` and WebCrypto only, and an app can copy it to check chains without stem. It can't know about a stop, the budget or a replayed proof, so use it as a first filter, not instead of the live check.
 
-Refusal reasons: `invalid_chain`, `invalid_human_proof`, `wider_than_parent`, `too_deep`, `invalid_pop`, `outside_mandate`, `revoked`, `expired`, `unknown`, `over_budget`, `replayed`.
+Refusal reasons: `invalid_chain`, `invalid_human_proof`, `unsupported_passkey` (an ML-DSA passkey and a runtime without ML-DSA), `wider_than_parent`, `too_deep`, `invalid_pop`, `outside_mandate`, `revoked`, `expired`, `unknown`, `over_budget`, `replayed`.
 
 ## For agents: tools/mandate-agent.mjs
 
@@ -130,3 +130,47 @@ Without either, mandates are off: the endpoints answer 404 and the account page 
 - The proof carries your passkey's public key, which is the same in every mandate. Two apps could tell that two mandates come from the same person.
 - A stolen agent key works until the mandate expires or you stop it. Keep children short-lived; every request needs a fresh proof from the holder's key.
 - Mandates live at most 30 days and allow at most 4 levels of delegation. A pending request expires after 10 minutes.
+
+## Signature algorithm and size
+
+stem signs the root with the algorithm in `SIGNING_ALG` (`docs/signing.md`): EdDSA by default, ML-DSA-65 when set. Verifiers accept `EdDSA` and `ML-DSA-65` on the root; hops and proofs are signed by the agents' own keys (`EdDSA` or `ES256`).
+
+The whole chain travels in one `Authorization: Mandate a~b~c` header, the proof in `Mandate-PoP`. Measured by `test/mandates.test.ts` ("size of a full chain"): a root plus 4 hops (the deepest stem issues, `del_max_depth` is capped at 4; the parser itself allows 8 tokens), every hop carrying the root's full rights, one proof. Bytes:
+
+| Rights | Root signed with | Root | One hop | `Authorization` | `Mandate-PoP` | Both headers |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 entry (the test's) | EdDSA | 1610 | 625 | 4122 | 360 | 4482 |
+| 1 entry | ML-DSA-65 | 5941 | 625 | 8453 | 360 | 8813 |
+| 16 entries (the maximum) | EdDSA | 4653 | 3666 | 19329 | 360 | 19689 |
+| 16 entries | ML-DSA-65 | 8984 | 3666 | 23660 | 360 | 24020 |
+
+ML-DSA-65 adds about 4.3 KB to a chain, once, because only the root is signed by stem. Hops stay small as long as the agents sign with Ed25519.
+
+Limits that matter:
+
+- Node's default for all request headers together is 16 KB (`--max-http-header-size`, 16384 bytes). A chain with one rights entry fits with ML-DSA-65 (8.8 KB). A chain whose hops each carry 16 entries is over it with EdDSA already (19.7 KB), so size is driven by the rights, not the algorithm. Keep rights short, and narrow them in each hop (a hop with fewer rights is smaller).
+- Cloudflare accepts 128 KB of request headers in total (Workers limits page, 2026-12), so a Worker app is not close.
+- Other servers and proxies have their own limits, often 8 KB per header line. Not measured here: an `Authorization` header of 8.4 KB (one entry, ML-DSA-65) is over that. Check your app's server before turning ML-DSA-65 on for mandates.
+- Roots follow the one `SIGNING_ALG` for all of stem; there is no per-app setting. An app whose server can't take the size has to raise its header limit, or stem stays on `EdDSA` until it can.
+
+### The passkey's type
+
+The root carries the passkey's public key and its signature (`hp`). With the `webcrypto_modern_algorithms` flag on, new passkeys can be ML-DSA-44 (`docs/signing.md`), and those are much larger: a 1312-byte public key and a 2420-byte signature, against 64 bytes each for ES256. Supported passkey keys: ES256, EdDSA (Ed25519), RS256, ML-DSA-44, ML-DSA-65 and ML-DSA-87. An app verifies an ML-DSA passkey with WebCrypto; where its runtime has no ML-DSA the check fails with `unsupported_passkey`, it never passes.
+
+Measured by the same test, one rights entry, hops as above. Sizes with an ES256 passkey vary by a byte or two between runs, because the DER-encoded ES256 signature varies in length. Bytes:
+
+| Root signed with | Passkey | Root | `Authorization`, root alone | Both headers, root alone | `Authorization`, root + 4 hops | Both headers, root + 4 hops |
+| --- | --- | --- | --- | --- | --- | --- |
+| ML-DSA-65 | ES256 | 5942 | 5950 | 6310 | 8454 | 8814 |
+| ML-DSA-65 | ML-DSA-44 | 12336 | 12344 | 12704 | 14848 | 15208 |
+| EdDSA | ML-DSA-44 | 8005 | 8013 | 8373 | 10517 | 10877 |
+
+On a Cloudflare Preview with a real ES256 passkey the root was 6044 bytes and root plus one hop 6659 (a longer origin and ids than the test's).
+
+With an ML-DSA-65 root and an ML-DSA-44 passkey:
+
+- 8 KB per header line (nginx's default `large_client_header_buffers`, Apache's `LimitRequestFieldSize` of 8190 bytes): **breaks**, already with the root alone (12.3 KB). The ES256 passkey passes with the root alone (5.9 KB) and breaks at 4 hops (8.4 KB).
+- Node's 16 KB for all request headers together: **passes**, narrowly. Root plus 4 hops and the proof take 15.2 KB, which leaves about 1.1 KB for `Host`, `User-Agent`, cookies and everything else. Short chains, or hops with fewer rights, leave more room.
+- Cloudflare Workers: 128 KB of request headers in total, a single header may use all of it (Workers limits page and the changelog of 2025-10-16, checked 2026-12). Not close.
+
+An app behind an 8 KB per-header limit can't take mandates signed with an ML-DSA passkey. Use another passkey for those, or raise the limit.
