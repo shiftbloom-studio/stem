@@ -82,7 +82,7 @@ export function agentsPage(b: Base, o: { entries: Entry[]; apps: MandateApps; no
   const emptyState = noneYet
     ? empty("No agents yet", "An agent is a program that acts for you: it files your receipts, uploads tonight's screenshots, runs the nightly job. Today none of them can touch anything of yours. Write down what one may do, give it the ID, and confirm it with your passkey when it asks.", `<a class="ob" href="/account/agents/new">New mandate</a>`)
     : "";
-  const body = `${head({ eyebrow: "your account", title: "Agents", sub: "Programs you let act for you. You write the terms; your passkey decides which agent gets them.", acts: `<a class="ob" href="/account/agents/new">New mandate</a>` })}
+  const body = `${head({ eyebrow: "your account", title: "Agents", sub: "Programs you let act for you. You write the terms; your passkey decides which agent gets them.", acts: noneYet ? undefined : `<a class="ob" href="/account/agents/new">New mandate</a>` })}
 <div class="stackv">${needs}${emptyState}${notYet}${agents}</div>`;
   return frame({ ...b, area: "agents", title: "Agents", body, headExtra: asking.length ? `<noscript><meta http-equiv="refresh" content="30"></noscript>` : undefined });
 }

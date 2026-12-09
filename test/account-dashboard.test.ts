@@ -316,6 +316,8 @@ describe("the agents pages", () => {
     const html = agentsPage(b, { entries: [], apps, now: NOW });
     expect(html).toContain("No agents yet");
     expect(html).toContain('href="/account/agents/new"');
+    // One way to start, not two.
+    expect(count(html, /href="\/account\/agents\/new"/g)).toBe(1);
   });
   it("hand over the ID with the command, a copy button, and a line that says when an agent asks", () => {
     const d = draft({ id: ID1, name: "Night run", state: "open", purpose: "Nightly", terms, rights: [right], created_at: iso(NOW), assign_by: iso(NOW + 23 * 3600_000 + 58 * 60_000), flows_used: 0, flows_left: 10, asking: null, mandate_id: null });
