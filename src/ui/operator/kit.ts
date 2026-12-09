@@ -62,7 +62,7 @@ const opCss = `
 .card{background:var(--field);border:1px solid var(--line);border-radius:16px;padding:var(--s5)}
 .card+.card{margin-top:var(--s4)}
 .grid2{display:grid;gap:var(--s4);align-items:start}
-@media(min-width:900px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:900px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2.wide-first{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
 .stats{display:grid;gap:var(--s4);grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:780px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1040px){.stats.n5{grid-template-columns:repeat(5,minmax(0,1fr))}}
@@ -177,7 +177,7 @@ code.id{font:400 12.5px/1.4 var(--mono);color:var(--ink60)}
 .list .main strong{font-weight:600}
 .list .meta{display:block;font:400 12.5px/1.4 var(--mono);color:var(--ink60);overflow-wrap:anywhere}
 .feed{list-style:none;margin:0;padding:0}
-.feed li{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:var(--s1) var(--s4);padding:var(--s3) 0;border-top:1px solid var(--line)}
+.feed li{display:grid;grid-template-columns:8.75em minmax(0,1fr);gap:var(--s1) var(--s4);padding:var(--s3) 0;border-top:1px solid var(--line)}
 .feed li:first-child{border-top:0}
 .feed .what{min-width:0}
 .feed .what code{display:block;font:400 12px/1.4 var(--mono);color:var(--ink60)}

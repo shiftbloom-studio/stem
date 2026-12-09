@@ -53,6 +53,6 @@ export function overviewPage(b: Base, d: Data) {
     body: `${head({ eyebrow: "overview", title: headline(warns.length), sub })}
 <section aria-labelledby="h-stats"><h2 class="vh" id="h-stats">Totals</h2><div class="stats${tiles.length === 5 ? " n5" : ""}">${tiles.join("")}</div></section>
 ${attention}
-<div class="grid2 blk"><section class="card" aria-labelledby="h-act"><h2 id="h-act">Recent activity</h2>${feed}</section><section class="card" aria-labelledby="h-health"><h2 id="h-health">${warns.length ? "The rest" : "Health"}</h2>${health}</section></div>`,
+<div class="grid2 wide-first blk"><section class="card" aria-labelledby="h-act"><h2 id="h-act">Recent activity</h2>${feed}</section><section class="card" aria-labelledby="h-health"><h2 id="h-health">${warns.length ? "The rest" : "Health"}</h2>${health}</section></div>`,
   });
 }
