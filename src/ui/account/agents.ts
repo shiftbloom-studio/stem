@@ -68,9 +68,9 @@ export function agentsPage(b: Base, o: { entries: Entry[]; apps: MandateApps; no
     const s = shown(e.state, e.kind === "mandate" ? ms(e.expires_at) : null, now);
     const act = `<a class="ob quiet sm" href="/account/agents/${id}">Open</a>${e.kind === "mandate" && e.state === "active" ? confirmLink({ id: `stop-${e.id}`, href: `/account/agents/${id}/stop`, label: "Stop", aria: `Stop ${title(e)}`, form: stopForm(b, e.id, title(e), e.calls) }) : ""}`;
     return row([
-      rowHead("Name", `<a href="/account/agents/${id}">${esc(title(e))}</a>${e.name && e.purpose ? `<span class="meta dim">${esc(e.purpose)}</span>` : ""}`),
+      rowHead("Name", `<a href="/account/agents/${id}">${esc(title(e))}</a>${e.name && e.purpose ? `<span class="sub">${esc(e.purpose)}</span>` : ""}`),
       cell("Can", esc(canWords(e.rights, apps))),
-      cell("Until", e.kind === "draft" ? `<span class="dim">—</span>` : stamp(e.expires_at)),
+      cell("Until", e.kind === "draft" ? `<span class="dim">—</span>` : stamp(e.expires_at, true)),
       cell("Used", e.kind === "draft" ? "never used" : esc(used(e))),
       cell("State", badge(s)),
       cell("Actions", act, "act"),
@@ -194,7 +194,7 @@ export function detailPage(b: Base, o: { m: Assigned; trail: Step[]; apps: Manda
 <div class="stackv">
 <section class="card" aria-labelledby="terms-h"><h2 id="terms-h">Terms</h2>${kv(pairs)}</section>
 ${helperList.length ? `<section class="card" aria-labelledby="help-h"><h2 id="help-h">Helpers stem has seen</h2><p class="hint">Only helpers that made a request are visible to stem. Counted over the trail below.</p><ul class="list">${helperList.map((h) => `<li><div class="main"><strong>Level ${h.depth}</strong><span class="meta">${esc(h.holder.slice(0, 8))}… · ${plural(h.n, "request")}, last ${hhmm(h.last)}</span></div></li>`).join("")}</ul></section>` : ""}
-<section aria-labelledby="trail-h">
+<section class="gap-lg" aria-labelledby="trail-h">
   <div class="op-head"><div><h2 id="trail-h">Trail</h2><p class="sub">Up to the last 100 requests it or its helpers made through stem's check, newest first.</p></div><div class="acts"><a class="ob quiet sm" href="/account/agents/${encodeURIComponent(m.id)}/trail.json" download>Download .json</a></div></div>
   ${trail.length ? table({ caption: "Trail", cols: [{ label: "Time" }, { label: "Level" }, { label: "What" }, { label: "Size", cls: "num" }, { label: "Result" }], rows: trailRows }) : empty("Nothing yet", "Requests made with this mandate show up here.")}
 </section>

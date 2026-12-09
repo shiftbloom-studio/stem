@@ -60,6 +60,9 @@ progress.meter::-webkit-progress-value{background:var(--ink);border-radius:999px
 progress.meter::-moz-progress-bar{background:var(--ink)}
 ul.plain{margin:0;padding-left:1.1em}
 .stack-sm{display:grid;gap:var(--s3)}
+.data .sub{display:block;font-size:13px;line-height:1.4;color:var(--ink60);font-weight:400;margin-top:2px}
+.stackv>.gap-lg{margin-top:var(--s5)}
+.data time{white-space:nowrap}
 .form-flow{display:grid;gap:var(--s4)}
 .form-flow .actions{margin-top:0}
 @media(min-width:1200px){.form-flow{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:var(--s5)}.form-flow>input{display:none}.new-side{position:sticky;top:var(--s5)}}
@@ -71,12 +74,16 @@ ul.plain{margin:0;padding-left:1.1em}
 `;
 
 /** A time as `9 Dec 2026, 14:05 UTC`. The browser swaps it for the person's own clock (`data-local`). */
-export function stamp(v: unknown): string {
+export function stamp(v: unknown, short = false): string {
   const ms = v instanceof Date ? v.getTime() : typeof v === "number" ? v : Date.parse(String(v ?? ""));
   if (!Number.isFinite(ms)) return `<span class="dim">—</span>`;
   const d = new Date(ms);
-  const text = `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}, ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
-  return `<time datetime="${d.toISOString()}" data-local>${text}</time>`;
+  const day = `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}`;
+  const clock = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  // `short` is for table cells: no year, so it fits a narrow column. The full time is in the tooltip.
+  return short
+    ? `<time datetime="${d.toISOString()}" data-local="short" title="${day} ${d.getUTCFullYear()}, ${clock} UTC">${day}, ${clock} UTC</time>`
+    : `<time datetime="${d.toISOString()}" data-local>${day} ${d.getUTCFullYear()}, ${clock} UTC</time>`;
 }
 
 /** One row of a list: a name, a line of detail (already escaped HTML), and the row's buttons. */

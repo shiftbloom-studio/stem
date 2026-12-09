@@ -462,6 +462,7 @@ function deviceName(): string {
 // that change things (shipped hidden, shown here), passkeys, secrets, the live line on an agent's ID page, and the
 // shared upgrades of the operator pages (copy buttons, confirmation dialogs).
 const fmt = (d: string | Date) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtShort = (d: string | Date) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 function li(main: string, meta: string, action?: { label: string; run: () => void }) {
   const el = document.createElement("li");
   const left = document.createElement("div"); left.className = "main";
@@ -500,7 +501,7 @@ function account() {
   const here = document.querySelector<HTMLElement>(".op-nav [aria-current=page]");
   const bar = here?.closest("ul");
   if (here && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
-  for (const t of document.querySelectorAll<HTMLTimeElement>("time[data-local]")) { const d = t.dateTime; if (d) t.textContent = fmt(d); }
+  for (const t of document.querySelectorAll<HTMLTimeElement>("time[data-local]")) { const d = t.dateTime; if (d) t.textContent = t.dataset.local === "short" ? fmtShort(d) : fmt(d); }
   for (const el of document.querySelectorAll<HTMLElement>("[data-act], [data-js]")) el.hidden = false;
   showResult();
 
