@@ -172,6 +172,8 @@ const COSE_ALG: Record<string, { import: Parameters<SubtleCrypto["importKey"]>[2
 
 /** ML-DSA passkeys (FIPS 204, COSE kty AKP). Browsers create them when the server offers ML-DSA first. */
 export const ML_DSA = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
+/** What an agent's or a helper's key may sign hops and proofs of possession with. */
+export const AGENT_KEY_ALGS = ["EdDSA", "ES256", ...ML_DSA] as const;
 const isMlDsa = (alg: string) => (ML_DSA as readonly string[]).includes(alg);
 
 /** ECDSA signatures in WebAuthn are DER encoded; WebCrypto wants r and s as 32 bytes each. */
@@ -278,7 +280,9 @@ export async function verifyMandate(chain: string[], pop: string, o: VerifyOptio
   if (!chain.length || chain.length > 8) fail("invalid_chain", "a chain has 1 to 8 tokens");
   const issuer = new URL(o.issuer).origin;
   const keys = createLocalJWKSet(o.jwks);
-  const opts = { typ: MANDATE_TYP, algorithms: ["EdDSA", "ES256"], currentDate: new Date(now * 1000), clockTolerance: SKEW };
+  // Hops and proofs of possession are signed by agent keys: classical or ML-DSA (FIPS 204). A runtime without ML-DSA
+  // in WebCrypto can't import such a key, so those chains fail as invalid, never pass.
+  const opts = { typ: MANDATE_TYP, algorithms: [...AGENT_KEY_ALGS], currentDate: new Date(now * 1000), clockTolerance: SKEW };
   // stem's own signature on the root: EdDSA or ML-DSA-65, whichever stem signs with (SIGNING_ALG).
   const rootOpts = { ...opts, algorithms: ["EdDSA", "ML-DSA-65"] };
 
@@ -302,7 +306,7 @@ export async function verifyMandate(chain: string[], pop: string, o: VerifyOptio
         return undefined;
       }
     })();
-    const { payload: p } = await jwtVerify(chain[i], await importJWK(holder, alg), opts).catch((e) => fail("invalid_chain", `hop ${i}: ${(e as Error).message}`));
+    const { payload: p } = await jwtVerify(chain[i], await importJWK(holder, alg).catch((e) => fail("invalid_chain", `hop ${i}: ${(e as Error).message}`)), opts).catch((e) => fail("invalid_chain", `hop ${i}: ${(e as Error).message}`));
     if (p.par_hash !== (await sha256b64u(prev))) fail("invalid_chain", `hop ${i} is not bound to its parent`);
     if (p.del_depth !== i || i > (root.del_max_depth as number)) fail("too_deep", `hop ${i} is deeper than the mandate allows`);
     if (!isNat(p.exp) || (p.exp as number) > exp) fail("invalid_chain", `hop ${i} outlives its parent`);
@@ -321,7 +325,7 @@ export async function verifyMandate(chain: string[], pop: string, o: VerifyOptio
   } catch {
     fail("invalid_pop", "proof of possession is not a JWT");
   }
-  const { payload: c } = await jwtVerify(pop, await importJWK(holder, popAlg), { typ: POP_TYP, currentDate: new Date(now * 1000), clockTolerance: SKEW }).catch(() =>
+  const { payload: c } = await jwtVerify(pop, await importJWK(holder, popAlg).catch(() => fail("invalid_pop", "the holder's key can't be used here")), { typ: POP_TYP, algorithms: [...AGENT_KEY_ALGS], currentDate: new Date(now * 1000), clockTolerance: SKEW }).catch(() =>
     fail("invalid_pop", "proof of possession is not signed by the holder of the chain"),
   );
   if (c.ath !== (await sha256b64u(prev))) fail("invalid_pop", "proof of possession is for another chain");
