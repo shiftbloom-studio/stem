@@ -8,8 +8,8 @@ export const MUTATIONS_PER_MINUTE = 60;
 const WINDOW_MS = 60_000;
 
 /** Counts one mutation for the session. Returns how many seconds to wait when the session is over its limit, else 0. */
-export async function mutationLimit(env: Env, sessionId: string, now = Date.now()): Promise<number> {
-  const key = `op:${sessionId}`;
+export async function mutationLimit(env: Env, sessionId: string, now = Date.now(), scope = "op"): Promise<number> {
+  const key = `${scope}:${sessionId}`;
   const [row] = await query<{ count: number; lastRequest: number }>(
     env.DB,
     `insert into "rateLimit" ("id", "key", "count", "lastRequest") values (?1, ?2, 1, ?3)
