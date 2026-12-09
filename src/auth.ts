@@ -14,7 +14,7 @@ import { sendMail, codeMail, inviteMail } from "./email";
 import { teamClaims, type ClaimsAdapter } from "./claims";
 import { timingSafeEqual } from "./util";
 import { authStrength, strengthClaims } from "./strength";
-import { mandates, mandatesEnabled, stopMandatesOf } from "./mandates/plugin";
+import { exportMandates, mandates, mandatesEnabled, stopMandatesOf } from "./mandates/plugin";
 import { mandateExtension } from "./mandates/device-grant";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
@@ -188,7 +188,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET!, endpoints: ["/email-otp/send-verification-otp"], allowedHostnames: [url.hostname] })]
         : []),
       emailLimits(),
-      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
+      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
       mandates(env),
       coarseSessions(env),

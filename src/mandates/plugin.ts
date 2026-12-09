@@ -216,6 +216,43 @@ export async function stopMandatesOf(env: Env, userId: string) {
   for (const r of rows) await mandateObject(env, r.id).revoke();
 }
 
+/** For "Download my data": the person's mandates, written and handed over, with their terms and times. No trails
+ * (those live in each mandate's object), no tokens and no key material: only the public thumbprint of the agent's key. */
+export async function exportMandates(env: Env, userId: string): Promise<Record<string, unknown>> {
+  try {
+    const now = Date.now();
+    const given = await query<MandateRow>(env.DB, `select * from "mandate" where "userId" = ?1 order by "createdAt"`, userId);
+    const written = await query<DraftRow>(env.DB, `select * from "mandateDraft" where "userId" = ?1 and "status" != 'assigned' order by "createdAt"`, userId);
+    const terms = (s: string) => { try { return JSON.parse(s) as RequestTerms; } catch { return null; } };
+    return {
+      mandates: given.map((m) => {
+        const expired = new Date(m.expiresAt).getTime() < now;
+        let alg: string | null = null;
+        try { alg = m.agentJwk ? agentAlg(JSON.parse(m.agentJwk) as JWK) : null; } catch { alg = null; }
+        return {
+          id: m.id, name: m.name ?? null, purpose: m.purpose,
+          // As last recorded here: an agent stopped from the dashboard shows as revoked; a lapsed one as expired.
+          state: m.status === "active" && expired ? "expired" : m.status,
+          rights: JSON.parse(m.rights) as Right[], budget: m.budget ? (JSON.parse(m.budget) as Budget) : null,
+          created_at: iso(m.createdAt), assigned_at: iso(m.assignedAt), expires_at: iso(m.expiresAt), stopped_at: iso(m.revokedAt),
+          agent_key_thumbprint: m.agentThumbprint, agent_key_alg: alg, assigned_from_country: m.assignCountry ?? null, passkey_id: m.passkeyId,
+        };
+      }),
+      mandates_not_handed_over: written.map((d) => {
+        const t = terms(d.terms);
+        return {
+          id: d.id, name: d.name, purpose: t?.purpose ?? null, state: draftState(d, now), rights: t?.rights ?? [],
+          lifetime_seconds: t?.ttl ?? null, helper_levels: t?.del_max_depth ?? null, budget: t?.budget ?? null,
+          created_at: iso(d.createdAt), hand_over_by: iso(d.assignBy),
+        };
+      }),
+    };
+  } catch {
+    // Before the migration that added mandates the tables don't exist yet.
+    return {};
+  }
+}
+
 export const mandates = (env: Env) =>
   ({
     id: "stem-mandates",

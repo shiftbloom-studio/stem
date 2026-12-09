@@ -7,7 +7,7 @@ export function dataPage(b: Base) {
 <div class="stackv">
 <section class="card" aria-labelledby="dl-h">
   <h2 id="dl-h">Download your data</h2>
-  <p class="hint">Everything stem stores about you, as one JSON file: your account, passkeys, sessions, teams, invitations and apps${b.ui.secrets ? ", the secrets you shared and were sent" : ""}${b.ui.mandates ? ", and your agents with their trails" : ""}.</p>
+  <p class="hint">Everything stem stores about you, as one JSON file: your account, passkeys, sessions, teams, invitations and apps${b.ui.secrets ? ", the secrets you shared and were sent" : ""}${b.ui.mandates ? ", and your agents' mandates (what each may do, until when, its state and the thumbprint of its key; not the requests they made)" : ""}.</p>
   <div class="actions"><a class="ob" href="/api/auth/stem/export" download>Download my data</a></div>
 </section>
 <section class="card quiet" aria-labelledby="del-h">

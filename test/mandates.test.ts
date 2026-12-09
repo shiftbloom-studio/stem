@@ -836,6 +836,8 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
   });
 
   it("never hands a written mandate out through the old collect endpoint, by request id alone", async () => {
+    // The create endpoint allows 20 a minute per address, and this file's tests share one: start a new minute.
+    vi.useFakeTimers({ now: Date.now() + 120_000, toFake: ["Date"] });
     const id = await createDraft(b);
     const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
     const requestId = (await draftOf(b, id)).asking!.request_id;
@@ -849,6 +851,36 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     // The agent-first flow collects as before.
     const old = await approvedMandate(env, b, pk);
     expect(old.chain[0]).toBeTruthy();
+  });
+
+  it("puts the person's mandates in 'Download my data', written and handed over, without tokens or keys", async () => {
+    vi.useFakeTimers({ now: Date.now() + 240_000, toFake: ["Date"] }); // a new minute for the create limit
+    const c = new Browser(env);
+    const u = await signIn(c, "export@example.com");
+    const cpk = new Passkey();
+    cpk.enrol(env, u.id);
+    const w = await assignedMandate(env, c, cpk, { budget: { calls: 5 } });
+    const waiting = await createDraft(c, {}, "Night run");
+    const text = await (await c.fetch("/api/auth/stem/export")).text();
+    const data = JSON.parse(text) as { mandates: Record<string, unknown>[]; mandates_not_handed_over: Record<string, unknown>[] };
+    expect(data.mandates).toHaveLength(1);
+    expect(data.mandates[0]).toMatchObject({
+      id: w.id, name: "Screenshot bot", purpose: "Publish tonight's screenshots", state: "active", rights: ROOT_RIGHTS, budget: { calls: 5 },
+      agent_key_alg: "EdDSA", assigned_from_country: "DE", agent_key_thumbprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    });
+    expect(data.mandates_not_handed_over).toHaveLength(1);
+    expect(data.mandates_not_handed_over[0]).toMatchObject({ id: waiting, name: "Night run", state: "open", lifetime_seconds: 3600, helper_levels: 2 });
+    // Nothing that works as a credential: no root token, no private key, no public key of the agent.
+    expect(text).not.toContain(w.chain[0]);
+    expect(text).not.toContain(w.key.priv.d as string);
+    expect(text).not.toContain('"jwk"');
+    // Another person's export holds none of it.
+    const other = JSON.parse(await (await b.fetch("/api/auth/stem/export")).text()) as { mandates: { id: string }[] };
+    expect(other.mandates.some((m) => m.id === w.id)).toBe(false);
+    // Stopped: the export says so.
+    expect((await c.json("/api/auth/mandates/revoke", { id: w.id })).status).toBe(200);
+    const after = JSON.parse(await (await c.fetch("/api/auth/stem/export")).text()) as { mandates: { state: string; stopped_at: string | null }[] };
+    expect(after.mandates[0]).toMatchObject({ state: "revoked", stopped_at: expect.any(String) });
   });
 
   it("answers 404 to everyone but the mandate's owner", async () => {

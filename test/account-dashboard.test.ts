@@ -84,6 +84,12 @@ describe("the areas render", () => {
     expect(html).not.toContain("/account/agents");
     expect(html).toContain("/account/apps");
   });
+  it("the download sentence promises only what the export holds", () => {
+    const on = dataPage(base({ mandates: true, secrets: false }));
+    expect(on).toContain("your agents' mandates (what each may do, until when, its state and the thumbprint of its key; not the requests they made)");
+    expect(on).not.toContain("trails");
+    expect(dataPage(base({ mandates: false, secrets: false }))).not.toContain("mandates");
+  });
   it("every area leaves out the blanket JavaScript notice and names what needs a script", () => {
     expect(securityPage(base(), { passkeys: [], sessions: [] })).not.toContain("This page needs JavaScript for passkeys");
     expect(securityPage(base(), { passkeys: [], sessions: [] })).toContain("<noscript>");
