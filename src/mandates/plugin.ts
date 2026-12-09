@@ -138,7 +138,7 @@ export function coseToJwk(stored: string): JWK {
   throw new Error("unsupported passkey key type");
 }
 
-const mandateObject = (env: Env, id: string) => env.MANDATE!.get(env.MANDATE!.idFromName(id));
+export const mandateObject = (env: Env, id: string) => env.MANDATE!.get(env.MANDATE!.idFromName(id));
 
 export const mandates = (env: Env) =>
   ({

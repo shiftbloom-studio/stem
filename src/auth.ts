@@ -44,6 +44,8 @@ export type Exec = { waitUntil(p: Promise<unknown>): void };
 
 /** Header the operator API sets on its own server-side calls. External requests can't know the token. */
 export const OPERATOR_HEADER = "x-stem-operator";
+/** Set by the dashboard on its own server-side calls: it writes a more specific audit row itself, so the hook below stays out. */
+export const OPERATOR_PAGE_HEADER = "x-stem-operator-page";
 const isOperator = (env: Env, headers?: Headers | null) => {
   const v = headers?.get(OPERATOR_HEADER);
   return !!(v && env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32 && timingSafeEqual(v, env.OPERATOR_TOKEN));
@@ -148,7 +150,7 @@ export function createAuth(env: Env, exec?: Exec) {
       // Client changes the operator API makes (the synthetic session below) are audited once they went through.
       after: createAuthMiddleware(async (ctx) => {
         const action = OPERATOR_AUDITED[ctx.path];
-        if (!action || !isOperator(env, ctx.headers) || ctx.context.returned instanceof Error) return;
+        if (!action || !isOperator(env, ctx.headers) || ctx.headers?.get(OPERATOR_PAGE_HEADER) || ctx.context.returned instanceof Error) return;
         const id = String((ctx.body as { client_id?: unknown } | undefined)?.client_id ?? "-");
         const update = (ctx.body as { update?: Record<string, unknown> } | undefined)?.update;
         await audit({ env, req: { header: (n) => ctx.headers?.get(n) ?? undefined } }, { actor: "token", action, targetType: "client", targetId: id, summary: action === "client.update" ? "Updated client" : "Rotated client secret", detail: update ? { fields: Object.keys(update) } : undefined });
