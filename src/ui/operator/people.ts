@@ -106,7 +106,7 @@ export function deletePage(b: Base, p: Person, c: Counts, o: { errors?: FieldErr
   const uid = encodeURIComponent(p.user.id);
   const name = p.user.name || p.user.email;
   const parts = [plural(c.passkeys, "passkey"), plural(c.sessions, "open session"), plural(c.memberships, "team membership"), c.apps ? `the tokens of ${plural(c.apps, "app")}` : "", c.mandates ? `and stops ${plural(c.mandates, "agent")}` : ""].filter(Boolean);
-  const owned = c.soleOwnerOf.length ? `<div class="warnbox" role="note"><p><strong>They are the only owner of ${esc(c.soleOwnerOf.join(", "))}.</strong> Those teams will have no owner afterwards. Add another owner first if the team should go on.</p></div>` : "";
+  const owned = c.soleOwnerOf.length ? `<div class="warnbox" role="note"><p><strong>They are the only owner of ${esc(c.soleOwnerOf.join(", "))}.</strong> ${c.soleOwnerOf.length === 1 ? "That team" : "Those teams"} will have no owner afterwards. Add another owner first if ${c.soleOwnerOf.length === 1 ? "it" : "they"} should go on.</p></div>` : "";
   const form = confirmForm({
     action: `/operator/people/${uid}/delete`, csrf: b.csrf, title: `Delete the account of ${name}?`,
     body: `<p>This removes the account of <strong>${esc(p.user.email)}</strong>, ${esc(parts.join(", "))}. Apps keep only what they stored themselves. It can't be undone, and a fresh passkey sign-in from the last 15 minutes is what lets you do it.</p>${owned}`,
