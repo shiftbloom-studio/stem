@@ -496,6 +496,10 @@ function showResult() {
 
 function account() {
   operator();
+  // The tab bar on narrow screens scrolls sideways: bring the current area into view.
+  const here = document.querySelector<HTMLElement>(".op-nav [aria-current=page]");
+  const bar = here?.closest("ul");
+  if (here && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
   for (const t of document.querySelectorAll<HTMLTimeElement>("time[data-local]")) { const d = t.dateTime; if (d) t.textContent = fmt(d); }
   for (const el of document.querySelectorAll<HTMLElement>("[data-act], [data-js]")) el.hidden = false;
   showResult();
