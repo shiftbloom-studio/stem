@@ -130,3 +130,25 @@ Without either, mandates are off: the endpoints answer 404 and the account page 
 - The proof carries your passkey's public key, which is the same in every mandate. Two apps could tell that two mandates come from the same person.
 - A stolen agent key works until the mandate expires or you stop it. Keep children short-lived; every request needs a fresh proof from the holder's key.
 - Mandates live at most 30 days and allow at most 4 levels of delegation. A pending request expires after 10 minutes.
+
+## Signature algorithm and size
+
+stem signs the root with the algorithm in `SIGNING_ALG` (`docs/signing.md`): EdDSA by default, ML-DSA-65 when set. Verifiers accept `EdDSA` and `ML-DSA-65` on the root; hops and proofs are signed by the agents' own keys (`EdDSA` or `ES256`).
+
+The whole chain travels in one `Authorization: Mandate a~b~c` header, the proof in `Mandate-PoP`. Measured by `test/mandates.test.ts` ("size of a full chain"): a root plus 4 hops (the deepest stem issues, `del_max_depth` is capped at 4; the parser itself allows 8 tokens), every hop carrying the root's full rights, one proof. Bytes:
+
+| Rights | Root signed with | Root | One hop | `Authorization` | `Mandate-PoP` | Both headers |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 entry (the test's) | EdDSA | 1610 | 625 | 4122 | 360 | 4482 |
+| 1 entry | ML-DSA-65 | 5941 | 625 | 8453 | 360 | 8813 |
+| 16 entries (the maximum) | EdDSA | 4653 | 3666 | 19329 | 360 | 19689 |
+| 16 entries | ML-DSA-65 | 8984 | 3666 | 23660 | 360 | 24020 |
+
+ML-DSA-65 adds about 4.3 KB to a chain, once, because only the root is signed by stem. Hops stay small as long as the agents sign with Ed25519.
+
+Limits that matter:
+
+- Node's default for all request headers together is 16 KB (`--max-http-header-size`, 16384 bytes). A chain with one rights entry fits with ML-DSA-65 (8.8 KB). A chain whose hops each carry 16 entries is over it with EdDSA already (19.7 KB), so size is driven by the rights, not the algorithm. Keep rights short, and narrow them in each hop (a hop with fewer rights is smaller).
+- Cloudflare accepts 128 KB of request headers in total (Workers limits page, 2026-12), so a Worker app is not close.
+- Other servers and proxies have their own limits, often 8 KB per header line. Not measured here: an `Authorization` header of 8.4 KB (one entry, ML-DSA-65) is over that. Check your app's server before turning ML-DSA-65 on for mandates.
+- Roots follow the one `SIGNING_ALG` for all of stem; there is no per-app setting. An app whose server can't take the size has to raise its header limit, or stem stays on `EdDSA` until it can.

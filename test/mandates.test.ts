@@ -8,6 +8,7 @@ import { createHash, randomBytes, generateKeyPairSync, sign as nodeSign, type Ke
 import { SignJWT, generateKeyPair, exportJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
+import { MAX_DEPTH } from "../src/mandates/plugin";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
 import { verifyMandate, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
 // @ts-expect-error plain JS module
@@ -444,5 +445,38 @@ describe("mandates: the verifier on its own", () => {
     expect(allows([r({ path_prefix: "a/" })], { location: DROP, action: "upload", path: "a/1" })).toBe(true);
     expect(parseAuthorization("Mandate a~b~c")).toEqual(["a", "b", "c"]);
     expect(parseAuthorization("Bearer abc")).toBeNull();
+  });
+});
+
+// Root plus MAX_DEPTH hops, every hop carrying the root's full rights: the largest chain stem issues. The whole chain travels in
+// the Authorization header, the proof in Mandate-PoP. Sizes are in docs/mandates.md. This describe has its own stem (request limits).
+describe("mandates: size of a full chain", () => {
+  const env = makeEnv();
+  const b = new Browser(env);
+  const pk = new Passkey();
+  const measure = async (rights: Right[]) => {
+    const root = await approvedMandate(env, b, pk, { authorization_details: rights, del_max_depth: MAX_DEPTH });
+    let wallet = { chain: [...root.chain], key: root.key };
+    for (let i = 0; i < MAX_DEPTH; i++) {
+      const next = await newKey();
+      wallet = { chain: [...wallet.chain, await derive(wallet, { holder: next.pub, rights, ttl: 600 })], key: next };
+    }
+    const url = `${DROP}/api/upload`;
+    const h = await headers(wallet, "POST", url);
+    // Straight to the verifier with this stem's JWKS: the gateway caches one JWKS per isolate, shared with the describes above.
+    const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
+    const v = await verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url });
+    expect(v.depth).toBe(MAX_DEPTH);
+    const n = (t: string) => Buffer.byteLength(t);
+    return { tokens: wallet.chain.length, root: n(wallet.chain[0]), hop: n(wallet.chain[1]), authorization: n(h.authorization), pop: n(h["mandate-pop"]), headers: n(h.authorization) + n(h["mandate-pop"]) };
+  };
+
+  it("fits Node's 16 KB header limit at the deepest level", async () => {
+    pk.enrol(env, (await signIn(b, "ada@example.com")).id);
+    const many: Right[] = Array.from({ length: 16 }, (_, i) => ({ type: "stem_mandate", locations: [DROP], actions: ["upload", "list", "delete"], path_prefix: `screens/project-${i}/`, max_bytes: 50_000_000 }));
+    const result = { alg: process.env.STEM_TEST_SIGNING_ALG || "EdDSA", typical: await measure(ROOT_RIGHTS), sixteenRights: await measure(many) };
+    console.log("[mandate chain sizes]", JSON.stringify(result));
+    expect(result.typical.tokens).toBe(MAX_DEPTH + 1);
+    expect(result.typical.headers).toBeLessThan(16_384);
   });
 });
