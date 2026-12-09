@@ -3,7 +3,7 @@
 // One function per action, so a page and an API route do the same thing. Nothing here writes the audit log or
 // answers a request: the caller does that, after the change went through.
 import type { Env } from "../env";
-import { createAuth, directoryAudience, resourceList, SCOPES, DIRECTORY_SCOPE, OPERATOR_HEADER, OPERATOR_PAGE_HEADER, type Auth } from "../auth";
+import { createAuth, directoryAudience, resourceList, SCOPES, DIRECTORY_SCOPE, OPERATOR_HEADER, type Auth } from "../auth";
 import { isSealedApp, sealedScopes } from "../sealed";
 import { connectedApps, exportData, removeApp, setPrimaryTeam } from "../account";
 import { exportSecrets } from "../secrets/plugin";
@@ -49,7 +49,7 @@ export const handles = async (auth: Auth) => {
 
 /** Client changes go through Better Auth's admin endpoints with the operator token, which only stem's server code holds. */
 export const clientMutationsEnabled = (env: Env) => !!env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32;
-const adminHeaders = (env: Env, fromPage: boolean) => new Headers({ [OPERATOR_HEADER]: env.OPERATOR_TOKEN!, ...(fromPage ? { [OPERATOR_PAGE_HEADER]: "1" } : {}) });
+const adminHeaders = (env: Env) => new Headers({ [OPERATOR_HEADER]: env.OPERATOR_TOKEN! });
 
 export const asJson = (v: unknown): Record<string, unknown> => {
   if (!v) return {};
@@ -91,7 +91,7 @@ export async function createClient(env: Env, auth: Auth, b: ClientInput): Promis
     ? { subject_type: "pairwise" as const, scope: sealedScopes(SCOPES).join(" "), grant_types: ["authorization_code", "refresh_token"], client_credentials_scopes: undefined, resources: undefined }
     : null;
   const created = await auth.api.adminCreateOAuthClient({
-    headers: adminHeaders(env, false),
+    headers: adminHeaders(env),
     body: {
       client_name: b.name,
       client_uri: b.uri,
@@ -116,16 +116,16 @@ export async function createClient(env: Env, auth: Auth, b: ClientInput): Promis
 
 /** Switches a client off or on. A disabled client can't start sign-ins or get tokens, and its app loses the directory API. */
 export async function setClientDisabled(env: Env, auth: Auth, clientId: string, disabled: boolean) {
-  await auth.api.adminUpdateOAuthClient({ headers: adminHeaders(env, true), body: { client_id: clientId, update: { disabled } } });
+  await auth.api.adminUpdateOAuthClient({ headers: adminHeaders(env), body: { client_id: clientId, update: { disabled } } });
 }
 
 export async function updateClientUris(env: Env, auth: Auth, clientId: string, redirect: string[], logout: string[]) {
-  await auth.api.adminUpdateOAuthClient({ headers: adminHeaders(env, true), body: { client_id: clientId, update: { redirect_uris: redirect, ...(logout.length ? { post_logout_redirect_uris: logout } : {}) } } });
+  await auth.api.adminUpdateOAuthClient({ headers: adminHeaders(env), body: { client_id: clientId, update: { redirect_uris: redirect, ...(logout.length ? { post_logout_redirect_uris: logout } : {}) } } });
 }
 
 /** A new secret. The old one stops working at once. */
 export async function rotateSecret(env: Env, auth: Auth, clientId: string): Promise<string> {
-  const r = (await auth.api.rotateClientSecret({ headers: adminHeaders(env, true), body: { client_id: clientId } })) as { client_secret?: string };
+  const r = (await auth.api.rotateClientSecret({ headers: adminHeaders(env), body: { client_id: clientId } })) as { client_secret?: string };
   if (!r.client_secret) throw new Error("rotate returned no secret");
   return r.client_secret;
 }

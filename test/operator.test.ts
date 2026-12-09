@@ -266,6 +266,16 @@ describe("the audit log", () => {
     expect(last).toEqual({ targetId: "[email]", summary: "Moved [email] to x", detail: '{"who":"[email]"}' });
   });
 
+  it("audits a client change even when the caller sends a header that claims to come from the dashboard", async () => {
+    const env = makeEnv({ SEALED_APPS: "drop", PAIRWISE_SECRET: "p".repeat(40) });
+    const b = browser(env);
+    const { client_id } = (await (await op(b, "/clients", { app: "drop", name: "Drop", redirect_uris: ["https://drop.test/cb"] })).json()) as { client_id: string };
+    const api = createAuth(env, ctx as never).api as unknown as Record<string, (o: unknown) => Promise<Response>>;
+    const headers = new Headers({ "x-stem-operator": OPERATOR, "x-stem-operator-page": "1" });
+    expect((await api.rotateClientSecret({ body: { client_id }, headers, asResponse: true })).status).toBe(200);
+    expect(rows(env, `select 1 from "auditLog" where "action" = 'client.rotate_secret' and "actor" = 'token'`)).toHaveLength(1);
+  });
+
   it("audits client updates and secret rotations made with the operator token, never the secret", async () => {
     const env = makeEnv({ SEALED_APPS: "drop", PAIRWISE_SECRET: "p".repeat(40) });
     const b = browser(env);

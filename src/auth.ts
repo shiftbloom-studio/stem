@@ -44,8 +44,6 @@ export type Exec = { waitUntil(p: Promise<unknown>): void };
 
 /** Header the operator API sets on its own server-side calls. External requests can't know the token. */
 export const OPERATOR_HEADER = "x-stem-operator";
-/** Set by the dashboard on its own server-side calls: it writes a more specific audit row itself, so the hook below stays out. */
-export const OPERATOR_PAGE_HEADER = "x-stem-operator-page";
 const isOperator = (env: Env, headers?: Headers | null) => {
   const v = headers?.get(OPERATOR_HEADER);
   return !!(v && env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32 && timingSafeEqual(v, env.OPERATOR_TOKEN));
@@ -90,7 +88,13 @@ export const USER_ORG_PATHS = new Set([
 /** `orgs`, plus `primary_org` when the person's primary team is one the app sees. */
 const teamsClaim = (t: { orgs: Record<string, string>; primary: string | null }) => (t.primary ? { orgs: t.orgs, primary_org: t.primary } : { orgs: t.orgs });
 
-export function createAuth(env: Env, exec?: Exec) {
+/**
+ * `opts.dashboard` is set only by the operator dashboard's own code (src/operator/routes.ts): its pages write a more
+ * specific audit row themselves, so the automatic one for client changes stays out. It is an argument of this
+ * function, not something a request can carry, so a caller with the operator token can't use it to skip the audit.
+ */
+export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } = {}) {
+  const dashboard = opts.dashboard === true;
   const url = new URL(env.STEM_URL);
   const { ac, roles } = accessControl(env.ORG_ROLES);
   const turnstile = env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET;
@@ -150,7 +154,7 @@ export function createAuth(env: Env, exec?: Exec) {
       // Client changes the operator API makes (the synthetic session below) are audited once they went through.
       after: createAuthMiddleware(async (ctx) => {
         const action = OPERATOR_AUDITED[ctx.path];
-        if (!action || !isOperator(env, ctx.headers) || ctx.headers?.get(OPERATOR_PAGE_HEADER) || ctx.context.returned instanceof Error) return;
+        if (!action || dashboard || !isOperator(env, ctx.headers) || ctx.context.returned instanceof Error) return;
         const id = String((ctx.body as { client_id?: unknown } | undefined)?.client_id ?? "-");
         const update = (ctx.body as { update?: Record<string, unknown> } | undefined)?.update;
         await audit({ env, req: { header: (n) => ctx.headers?.get(n) ?? undefined } }, { actor: "token", action, targetType: "client", targetId: id, summary: action === "client.update" ? "Updated client" : "Rotated client secret", detail: update ? { fields: Object.keys(update) } : undefined });

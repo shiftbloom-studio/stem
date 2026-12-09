@@ -31,7 +31,7 @@ const base = async (c: C, withFlash = true): Promise<Base> => {
   const o = c.get("operator");
   return { email: o.email, legal: !!parseLegal(c.env.LEGAL), csrf: await csrfToken(c.env, o.sessionId), flash: withFlash ? takeFlash(c) : null };
 };
-const auth = (c: C) => createAuth(c.env, c.executionCtx as never);
+const auth = (c: C) => createAuth(c.env, c.executionCtx as never, { dashboard: true });
 const log = (c: C, e: Omit<AuditEntry, "actor">) => audit(c, { actor: c.get("operator").userId, ...e });
 const back = (c: C, to: string, kind: FlashKind, text: string) => { setFlash(c, kind, text); return c.redirect(to, 303); };
 const secretHeaders = (c: C) => { c.header("cache-control", "no-store"); c.header("referrer-policy", "no-referrer"); };
