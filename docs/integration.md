@@ -36,7 +36,7 @@ curl -X POST https://stem.example.com/api/v1/operator/orgs \
 
 ### Stem-wide teams and primary teams
 
-A person can be in any number of teams and picks one as their primary team on the account page. A stem-wide team belongs to no app: create it with `"stem_wide": true` instead of `app`. Every app except sealed apps sees it in the `orgs` claim and can read it (`GET /api/v1/orgs`, `GET /api/v1/orgs/:id`), but no app can change it or list its members. The operator manages its members:
+A person can be in any number of teams and picks one as their primary team on the Teams page of their account (`/account/teams`). A stem-wide team belongs to no app: create it with `"stem_wide": true` instead of `app`. Every app except sealed apps sees it in the `orgs` claim and can read it (`GET /api/v1/orgs`, `GET /api/v1/orgs/:id`), but no app can change it or list its members. The operator manages its members:
 
 ```sh
 curl -X POST https://stem.example.com/api/v1/operator/orgs \
@@ -69,7 +69,7 @@ Discovery: `https://stem.example.com/.well-known/openid-configuration`
 - Send `resource=https://www.my-app.example/api` on **both** the authorize and the token request, so the access token is a JWT for your API.
 - Use `state` for your own data (for example the tenant slug to return to) and `nonce` for the ID token.
 - Refresh with `grant_type=refresh_token` (and the same `resource`). Refresh tokens rotate: store the new one every time.
-- A refresh fails once the person removes your app on their stem account page or deletes their account. Treat that like a sign-out.
+- A refresh fails once the person removes your app on the Apps page of their stem account (`/account/apps`) or deletes their account. Treat that like a sign-out.
 - Sign out: redirect to the `end_session_endpoint` with `id_token_hint` and a registered `post_logout_redirect_uri`.
 
 stem's session cookie stays on stem's own host. Apps keep their own session (for example an encrypted cookie holding the refresh token) and never see stem's cookies.
@@ -113,7 +113,7 @@ To require a recent passkey before an action:
 1. Check the access token: `auth_method === "passkey"` and `now - signed_in_at` within your limit (for example 10 minutes).
 2. If either fails, send the person through the authorization flow again with `prompt=login` (or `max_age=<seconds>`), and come back to the action afterwards. Optionally add `acr_values=phr` to say you want a phishing-resistant sign-in.
 3. stem asks them to confirm. If they're signed in and have a passkey, the page offers it first and keeps the email code as a fallback, so a lost device never locks anyone out.
-4. Check the new token again, and that its `sub` is the same person. If they used a code, the action stays blocked; tell them to add a passkey on their stem account page.
+4. Check the new token again, and that its `sub` is the same person. If they used a code, the action stays blocked; tell them to add a passkey on the Security page of their stem account (`/account/security`).
 
 ```ts
 const STEP_UP_SECONDS = 600;
