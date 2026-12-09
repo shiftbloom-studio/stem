@@ -59,11 +59,11 @@ export async function overview(env: Env, now = Date.now()) {
 
   const signals: Signal[] = [];
   signals.push(env.EMAIL && env.EMAIL_FROM ? { label: "Email", kind: "ok", text: "Sending is set up" } : { label: "Email", kind: "warn", text: env.EMAIL ? "No sender address" : "No email binding", note: "Sign-in codes and invitations can't be sent until this is set." });
-  const keyAt = key[0]?.createdAt ? Date.parse(key[0].createdAt) : NaN;
+  const keyAt = key[0]?.createdAt ? Date.parse(key[0].createdAt) : Number.NaN;
   if (!Number.isFinite(keyAt)) signals.push({ label: "Signing key", kind: "off", text: "Not created yet", note: "stem creates one at the first token request." });
   else {
     const ageDays = Math.floor((now - keyAt) / DAY_MS);
-    const until = key[0].expiresAt ? Date.parse(key[0].expiresAt) : NaN;
+    const until = key[0].expiresAt ? Date.parse(key[0].expiresAt) : Number.NaN;
     const dueIn = Number.isFinite(until) ? Math.ceil((until - now) / DAY_MS) : 90 - ageDays;
     const others = new Set(key.map((k) => k.alg || "").filter((a) => a !== (key[0].alg || ""))).size;
     const text = `${key[0].alg ? `${key[0].alg}, ` : ""}${ageDays} days old${others ? `, +${others} more` : ""}`;

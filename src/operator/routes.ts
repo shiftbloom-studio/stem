@@ -172,7 +172,7 @@ export function operatorRoutes() {
   // ---------- organizations ----------
   const knownApps = async (c: C) => {
     const [clients, orgs] = await Promise.all([read.clients(c.env, auth(c)), read.orgList(c.env, { sort: "name", dir: "asc", page: 1 })]);
-    return [...new Set([...clients.map((x) => x.app), ...orgs.apps])].filter(Boolean).sort();
+    return [...new Set([...clients.map((x) => x.app), ...orgs.apps])].filter(Boolean).sort((a, b) => a.localeCompare(b));
   };
   const orgQuery = (c: C): OrgQuery => {
     const q = c.req.query();
