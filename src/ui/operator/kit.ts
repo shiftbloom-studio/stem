@@ -66,6 +66,8 @@ const opCss = `
 .grid2>.card+.card{margin-top:0}
 .grid2{display:grid;gap:var(--s4);align-items:start}
 @media(min-width:900px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2.wide-first{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+/* From 1040 px the side nav takes 216 px, so the content is narrow again until 1200 px: stack. */
+@media(min-width:1040px) and (max-width:1199px){.grid2,.grid2.wide-first{grid-template-columns:minmax(0,1fr)}}
 .stats{display:grid;gap:var(--s4);grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:780px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1040px){.stats.n5{grid-template-columns:repeat(5,minmax(0,1fr))}}
