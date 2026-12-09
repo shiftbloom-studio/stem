@@ -157,7 +157,7 @@ Limits that matter:
 
 The root carries the passkey's public key and its signature (`hp`). With the `webcrypto_modern_algorithms` flag on, new passkeys can be ML-DSA-44 (`docs/signing.md`), and those are much larger: a 1312-byte public key and a 2420-byte signature, against 64 bytes each for ES256. Supported passkey keys: ES256, EdDSA (Ed25519), RS256, ML-DSA-44, ML-DSA-65 and ML-DSA-87. An app verifies an ML-DSA passkey with WebCrypto; where its runtime has no ML-DSA the check fails with `unsupported_passkey`, it never passes.
 
-Measured by the same test, one rights entry, hops as above. Bytes:
+Measured by the same test, one rights entry, hops as above. Sizes with an ES256 passkey vary by a byte or two between runs, because the DER-encoded ES256 signature varies in length. Bytes:
 
 | Root signed with | Passkey | Root | `Authorization`, root alone | Both headers, root alone | `Authorization`, root + 4 hops | Both headers, root + 4 hops |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -169,7 +169,7 @@ On a Cloudflare Preview with a real ES256 passkey the root was 6044 bytes and ro
 
 With an ML-DSA-65 root and an ML-DSA-44 passkey:
 
-- 8 KB per header line (nginx's default `large_client_header_buffers`, Apache's `LimitRequestFieldSize` of 8190 bytes): **breaks**, already with the root alone (12.3 KB). The ES256 passkey passes with the root alone (5.9 KB) and breaks at 4 hops (8.5 KB).
+- 8 KB per header line (nginx's default `large_client_header_buffers`, Apache's `LimitRequestFieldSize` of 8190 bytes): **breaks**, already with the root alone (12.3 KB). The ES256 passkey passes with the root alone (5.9 KB) and breaks at 4 hops (8.4 KB).
 - Node's 16 KB for all request headers together: **passes**, narrowly. Root plus 4 hops and the proof take 15.2 KB, which leaves about 1.1 KB for `Host`, `User-Agent`, cookies and everything else. Short chains, or hops with fewer rights, leave more room.
 - Cloudflare Workers: 128 KB of request headers in total, a single header may use all of it (Workers limits page and the changelog of 2025-10-16, checked 2026-12). Not close.
 
