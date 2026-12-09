@@ -86,9 +86,9 @@ export async function login(b: Browser, client: Client, callback: string, scope:
     headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: callback, code_verifier: verifier }),
   });
-  const tokens = (await tr.json()) as { access_token: string; id_token: string };
+  const tokens = (await tr.json()) as { access_token: string; id_token: string; refresh_token?: string };
   expect(tr.status, JSON.stringify(tokens)).toBe(200);
   const ui = await b.fetch("/api/auth/oauth2/userinfo", { headers: { authorization: `Bearer ${tokens.access_token}` } });
   expect(ui.status).toBe(200);
-  return { idToken: decodeJwt(tokens.id_token), userinfo: (await ui.json()) as Record<string, unknown>, accessToken: tokens.access_token };
+  return { idToken: decodeJwt(tokens.id_token), userinfo: (await ui.json()) as Record<string, unknown>, accessToken: tokens.access_token, refreshToken: tokens.refresh_token };
 }

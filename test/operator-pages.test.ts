@@ -2,7 +2,7 @@
 // SQLite with a software passkey for the operator. One shared deployment per file (Better Auth seeds token
 // resources once per process), so each test uses its own names and addresses.
 import { describe, it, expect, beforeAll } from "vitest";
-import { Browser, login, signIn, ORIGIN, type Client } from "./support";
+import { Browser, login, signIn, type Client } from "./support";
 import { makeEnv, browser, db, rows, SoftPasskey, freshOperator, raw, tokenOf, form } from "./operator-support";
 import { operatorRoutes } from "../src/operator/routes";
 import { handles, stopMandates, sameAddress } from "../src/operator/service";
@@ -369,7 +369,14 @@ describe("people", () => {
     const c = await newClient("erase", "Erase web");
     const email = "erase.me@example.com";
     const t = await person(email);
-    await login(t.b, asClient(c), CB, "openid offline_access");
+    const held = await login(t.b, asClient(c), CB, "openid offline_access");
+    expect(held.refreshToken).toBeTruthy();
+    const basic = "Basic " + btoa(`${c.id}:${c.secret}`);
+    const introspect = async (token: string, hint: string) => ((await (await ops.b.fetch("/api/auth/oauth2/introspect", { method: "POST", headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token, token_type_hint: hint }) })).json()) as { active?: boolean }).active;
+    const refresh = async () => (await ops.b.fetch("/api/auth/oauth2/token", { method: "POST", headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: held.refreshToken! }) })).status;
+    // Before the delete both tokens are live, so the checks after it mean something.
+    expect(await introspect(held.accessToken, "access_token")).toBe(true);
+    expect(await introspect(held.refreshToken!, "refresh_token")).toBe(true);
     new SoftPasskey(env, t.user.id);
     const org = await post("/operator/orgs", { app: "erase", name: "Erase team", slug: "erase-team", owner_email: "erase.owner@example.com" });
     await post(`/operator/orgs/${org.headers.get("location")!.split("/").pop()}/members`, { email, role: "member" });
@@ -399,15 +406,17 @@ describe("people", () => {
     expect(row).toMatchObject({ actor: ops.user.id, targetId: t.user.id });
     expect(JSON.parse(row.detail!)).toMatchObject({ mandates: 1, apps: 1, passkeys: 1 });
     expect(JSON.stringify(row)).not.toContain(email);
-    // The token the app held doesn't work anymore.
+    // The tokens the app held don't work anymore: introspection, the refresh grant and userinfo all refuse them.
+    expect(await introspect(held.accessToken, "access_token")).toBe(false);
+    expect(await introspect(held.refreshToken!, "refresh_token")).toBe(false);
+    expect(await refresh()).toBeGreaterThanOrEqual(400);
+    expect((await ops.b.fetch("/api/auth/oauth2/userinfo", { headers: { authorization: `Bearer ${held.accessToken}` } })).status).toBeGreaterThanOrEqual(400);
     expect((await ops.b.fetch(`/operator/people/${t.user.id}`)).status).toBe(404);
   });
 
   it("records a failed deletion, says what was already done, and a retry finishes it", async () => {
     const email = "stuck.delete@example.com";
     const t = await person(email);
-    const org = await post("/operator/orgs", { app: "erase", name: "Stuck team", slug: "stuck-team", owner_email: "stuck.owner@example.com" }).catch(() => null);
-    void org;
     const now = new Date().toISOString();
     db(env).prepare(`insert into "mandate" ("id", "userId", "purpose", "rights", "agentThumbprint", "passkeyId", "status", "createdAt", "expiresAt") values ('m-stuck', ?, 'test', '[]', 'x', 'y', 'active', ?, ?)`).run(t.user.id, now, new Date(Date.now() + 3600_000).toISOString());
     // A real failure at the last step: the database refuses to delete this one user.
@@ -453,6 +462,5 @@ describe("people", () => {
     const r = await post(`/operator/people/${ops.user.id}/delete`, { confirm1: "ops@example.com", confirm2: "ops@example.com" });
     expect(r.status).toBe(303);
     expect(rows(env, `select 1 from "user" where "id" = ?`, ops.user.id)).toHaveLength(1);
-    expect(ORIGIN).toBeTruthy();
   });
 });
