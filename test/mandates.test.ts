@@ -936,6 +936,17 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect((await draftOf(b, id)).state).toBe("assigned");
   });
 
+  it("keeps the country out of the audit row for an ask: the owner sees it, operators do not need it", async () => {
+    vi.useFakeTimers({ now: Date.now() + 360_000, toFake: ["Date"] }); // a new minute for the create limit
+    const id = await createDraft(b);
+    await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const db = env.DB as unknown as DatabaseSync;
+    const row = db.prepare(`select "detail" from "auditLog" where "action" = 'mandate.ask' and "targetId" = ?`).get(id) as { detail: string };
+    expect(JSON.parse(row.detail)).toEqual({ thumbprint: expect.any(String), alg: "EdDSA" });
+    // The owner still sees it on the request.
+    expect((await draftOf(b, id)).asking).toMatchObject({ country: "DE" });
+  });
+
   it("answers 404 to everyone but the mandate's owner", async () => {
     const id = await createDraft(b);
     const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });

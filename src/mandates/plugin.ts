@@ -678,7 +678,7 @@ export const mandates = (env: Env) =>
             await query(env.DB, `update "mandateDraft" set "flowCount" = "flowCount" - 1 where "id" = ?1 and "flowCount" > 0`, id);
             return oauthError("access_denied", "Another agent is waiting for this mandate's confirmation. The person can dismiss it on their account page.", "MANDATE_BUSY");
           });
-        await mandateAudit(env, ctx.headers, { actor: "system", action: "mandate.ask", targetId: id, summary: "An agent asked for a mandate", detail: { thumbprint: agent.thumbprint, alg: agentAlg(agent.jwk), country } });
+        await mandateAudit(env, ctx.headers, { actor: "system", action: "mandate.ask", targetId: id, summary: "An agent asked for a mandate", detail: { thumbprint: agent.thumbprint, alg: agentAlg(agent.jwk) } });
         const origin = new URL(env.STEM_URL).origin;
         return ctx.json({
           device_code: deviceCode,
