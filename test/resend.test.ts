@@ -19,6 +19,8 @@ describe("resend", () => {
     expect(html).toContain(`data-resend-ms="${SEND_INTERVAL_MS}"`);
     expect(html).toContain('id="resend"');
     expect(html).toContain("<noscript>");
+    // No inline style in the note, so the CSP stays tight.
+    expect(/<noscript>[^]*?<\/noscript>/.exec(html)![0]).not.toContain("style=");
   });
 
   it("is refused inside the interval, allowed at its end, and capped per day", async () => {

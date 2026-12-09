@@ -45,7 +45,7 @@ label.f{display:grid;gap:6px;font:500 14px/1.3 var(--sans)}
 .resend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}.resend .linkbtn{min-height:44px;padding:0 8px}
 .btn[aria-disabled=true]{cursor:default}.btn.ghost[aria-disabled=true]{color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}.btn.ghost[aria-disabled=true]:hover{background:transparent;color:var(--ink60)}.btn.ghost[aria-disabled=true]:active{transform:none;background:transparent}
 .small{font-size:13px;color:var(--ink60);margin:0}
-.err{color:var(--root);font-size:14px;margin:0}
+.err{color:var(--root);font-size:14px;margin:0}.nojs{margin-top:24px}
 .or{display:flex;align-items:center;gap:12px;color:var(--ink60);font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .seedlist{list-style:none;padding:0;margin:0;display:grid;gap:10px}.seedlist li{position:relative;padding-left:20px}.seedlist li:before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--bloom)}
 .split{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(24px,5vw,64px);padding:clamp(32px,6vw,72px) 0 0;align-items:start}
@@ -86,7 +86,7 @@ export type PageOpts = {
 const STUDIO = `<a class="sb" href="https://shiftbloom.studio" aria-label="shiftbloom studio">shiftbloom<span>studio</span><i>.</i></a>`;
 
 /** Shown only when scripts are off. The forms and buttons on these pages all run in /assets/app.js. */
-const NEEDS_JS = `<noscript><p class="err" style="margin-top:24px"><strong>This page needs JavaScript.</strong> Passkeys, email codes and every button here run in a script, so without it you can't sign in or change anything. Turn JavaScript on for this site and reload. The privacy policy, the imprint and the source code are plain pages and still open.</p></noscript>`;
+const NEEDS_JS = `<noscript><p class="err nojs"><strong>This page needs JavaScript for passkeys, email codes and every button.</strong> Turn it on for this site and reload; the privacy policy, imprint and source code still open without it.</p></noscript>`;
 
 export function topbar(right = "") {
   return `<header class="top"><a class="brand" href="/" aria-label="stem, shiftbloom studio">${bloomSvg({ size: 30, id: "tb" })}<span class="word">stem<i>.</i></span></a>${right}</header>`;
