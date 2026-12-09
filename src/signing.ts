@@ -109,49 +109,42 @@ const IMPORT: Record<SigningAlg, string> = { EdDSA: "Ed25519", "ML-DSA-65": "ML-
 const usable = new Set<string>();
 /** Tests only: forget which signer keys this isolate has imported. */
 export const resetSignerImports = () => usable.clear();
-const ensured = new WeakMap<object, { alg: string; until: number; pending?: Promise<void> }>();
+const ensured = new WeakMap<object, { alg: string; until: number }>();
 
 /** The guard in front of every path that ends in Better Auth's signer. Makes sure the keys of SIGNING_ALG exist
  * (publishSigningKeys) and remembers it per isolate for 60 s, or until the signer's key expires if that is sooner,
  * so it is not a table scan per request. If it can't, it throws SigningUnavailable after one log line: Better Auth's
- * own fallback would otherwise sign with the newest live key of another algorithm while discovery says otherwise. */
+ * own fallback would otherwise sign with the newest live key of another algorithm while discovery says otherwise.
+ * Only the settled result is remembered, never the promise: on Workers a promise belongs to the request that made
+ * it, and when that request is cancelled it never settles, which would stall every later request of the isolate.
+ * Requests that arrive while the check runs do their own. */
 export async function ensureSigningKeys(auth: { $context: Promise<unknown> }, env: Pick<Env, "SIGNING_ALG" | "DB">): Promise<void> {
   const alg = env.SIGNING_ALG || "";
   const memo = ensured.get(env.DB);
-  if (memo && memo.alg === alg) {
-    if (memo.pending) return memo.pending;
-    if (Date.now() < memo.until) return;
-  }
-  const entry: { alg: string; until: number; pending?: Promise<void> } = { alg, until: 0 };
-  entry.pending = (async () => {
-    try {
-      await publishSigningKeys(auth, env);
-      const ctx = (await auth.$context) as unknown as Ctx["context"];
-      const now = Date.now();
-      const rows = await ctx.adapter.findMany({ model: "jwks" });
-      let until = now + ENSURE_TTL;
-      const algs = signingAlgs(env);
-      for (const a of algs) {
-        const live = rows.filter((r) => algOf(r) === a && (!r.expiresAt || ms(r.expiresAt) > now));
-        if (!live.length) throw new Error(`no live ${a} key after publishing`);
-        const signer = live.sort((x, y) => ms(y.createdAt) - ms(x.createdAt))[0];
-        if (signer.expiresAt) until = Math.min(until, ms(signer.expiresAt));
-        if (a === algs[0] && signer.publicKey && !usable.has(signer.publicKey)) {
-          await crypto.subtle.importKey("jwk", JSON.parse(signer.publicKey) as JsonWebKey, { name: IMPORT[a] }, false, ["verify"]);
-          usable.add(signer.publicKey);
-        }
+  if (memo && memo.alg === alg && Date.now() < memo.until) return;
+  try {
+    await publishSigningKeys(auth, env);
+    const ctx = (await auth.$context) as unknown as Ctx["context"];
+    const now = Date.now();
+    const rows = await ctx.adapter.findMany({ model: "jwks" });
+    let until = now + ENSURE_TTL;
+    const algs = signingAlgs(env);
+    for (const a of algs) {
+      const live = rows.filter((r) => algOf(r) === a && (!r.expiresAt || ms(r.expiresAt) > now));
+      if (!live.length) throw new Error(`no live ${a} key after publishing`);
+      const signer = live.sort((x, y) => ms(y.createdAt) - ms(x.createdAt))[0];
+      if (signer.expiresAt) until = Math.min(until, ms(signer.expiresAt));
+      if (a === algs[0] && signer.publicKey && !usable.has(signer.publicKey)) {
+        await crypto.subtle.importKey("jwk", JSON.parse(signer.publicKey) as JsonWebKey, { name: IMPORT[a] }, false, ["verify"]);
+        usable.add(signer.publicKey);
       }
-      entry.until = until;
-    } catch (e) {
-      ensured.delete(env.DB);
-      const flag = (e as { name?: string })?.name === "NotSupportedError";
-      const msg = flag ? `SIGNING_ALG=${alg} needs the webcrypto_modern_algorithms compatibility flag` : `signing keys unavailable for SIGNING_ALG=${alg}`;
-      console.error(`[stem] ${msg}`, flag ? "" : e);
-      throw new SigningUnavailable(msg, { cause: e });
-    } finally {
-      entry.pending = undefined;
     }
-  })();
-  ensured.set(env.DB, entry);
-  return entry.pending;
+    ensured.set(env.DB, { alg, until });
+  } catch (e) {
+    ensured.delete(env.DB);
+    const flag = (e as { name?: string })?.name === "NotSupportedError";
+    const msg = flag ? `SIGNING_ALG=${alg} needs the webcrypto_modern_algorithms compatibility flag` : `signing keys unavailable for SIGNING_ALG=${alg}`;
+    console.error(`[stem] ${msg}`, flag ? "" : e);
+    throw new SigningUnavailable(msg, { cause: e });
+  }
 }

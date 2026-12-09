@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { decodeProtectedHeader } from "jose";
 import { Browser, makeEnv } from "./support";
 import { API, setup, codeFlow, clientCredentials, form, discovery } from "./signing-support";
-import { deps, publishSigningKeys, resetSignerImports } from "../src/signing";
+import { deps, publishSigningKeys, resetSignerImports, ensureSigningKeys } from "../src/signing";
 import { createAuth } from "../src/auth";
 
 describe("a signer that can't be created fails closed", () => {
@@ -58,5 +58,16 @@ describe("a signer key the runtime can't use fails closed", () => {
     const r = await new Browser(env).fetch("/api/auth/oauth2/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" });
     expect(r.status).toBe(503);
     expect(log).toHaveBeenCalledWith("[stem] SIGNING_ALG=ML-DSA-65 needs the webcrypto_modern_algorithms compatibility flag", "");
+  });
+});
+
+describe("a check whose request went away", () => {
+  it("doesn't stall the next request: nobody waits on another request's promise", async () => {
+    const env = makeEnv({ SIGNING_ALG: "EdDSA" });
+    // A request the client cancelled on Workers: its work never settles.
+    void ensureSigningKeys({ $context: new Promise<never>(() => {}) }, env);
+    const next = ensureSigningKeys(createAuth(env), env).then(() => "done");
+    const stalled = new Promise<string>((ok) => setTimeout(() => ok("stalled"), 3000));
+    expect(await Promise.race([next, stalled])).toBe("done");
   });
 });
