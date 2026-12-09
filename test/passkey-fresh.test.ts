@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Adding a passkey needs a fresh session (Better Auth's freshAge, 15 minutes). When it is refused, the person gets a
-// one-step way back: the step-up sign-in, which always offers the email code, and then the account page.
+// one-step way back: the step-up sign-in, which always offers the email code, and then the Security page of the account.
 import { describe, it, expect } from "vitest";
 import { Browser, makeEnv, signIn, ORIGIN } from "./support";
 import { SoftPasskey, age, db } from "./operator-support";
@@ -40,14 +40,14 @@ describe("adding a passkey with an old session", () => {
 });
 
 describe("the step-up sign-in for adding a passkey", () => {
-  it("brings the person back to the account page and names the reason", () => {
+  it("brings the person back to the Security page and names the reason", () => {
     const u = new URL(STEP_UP, ORIGIN);
     expect(u.origin).toBe(ORIGIN);
     expect(u.pathname).toBe("/sign-in");
     // Same step-up mechanism the operator dashboard and apps use.
     expect(wantsStepUp(u.searchParams)).toBe(true);
-    expect(safeNext(u.searchParams.get("next"))).toBe("/account");
-    expect(u.searchParams.get("next")).toBe("/account");
+    expect(safeNext(u.searchParams.get("next"))).toBe("/account/security");
+    expect(u.searchParams.get("next")).toBe("/account/security");
     expect(stepUpReason(u.searchParams)).toBe("add-passkey");
   });
 
@@ -97,11 +97,11 @@ describe("the step-up sign-in for adding a passkey", () => {
     expect(other).not.toContain("add a passkey. ");
   });
 
-  it("is on the account page and the sign-in offer, hidden, as a link to that step-up, without inline script", async () => {
+  it("is on the Security page and the sign-in offer, hidden, as a link to that step-up, without inline script", async () => {
     const env = makeEnv();
     const b = new Browser(env);
     await signIn(b, "pat@example.test");
-    for (const html of [await (await b.fetch("/account")).text(), await (await b.fetch(STEP_UP)).text()]) {
+    for (const html of [await (await b.fetch("/account/security")).text(), await (await b.fetch(STEP_UP)).text()]) {
       const box = /<div class="stack" id="confirm-needed"[^>]*>[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
       expect(box).toContain("hidden");
       expect(box).toContain('tabindex="-1"');

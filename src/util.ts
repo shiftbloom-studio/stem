@@ -17,9 +17,9 @@ export function safeNext(raw: string | null | undefined, fallback = "/account"):
 
 /**
  * The step-up sign-in (prompt=login, see wantsStepUp in src/strength.ts) for a person whose session is too old to add a
- * passkey. It comes back to the account page. `why` only picks the wording of that page.
+ * passkey. It comes back to the Security page of the account. `why` only picks the wording of that page.
  */
-export const CONFIRM_TO_ADD_PASSKEY = "/sign-in?prompt=login&why=add-passkey&next=%2Faccount";
+export const CONFIRM_TO_ADD_PASSKEY = "/sign-in?prompt=login&why=add-passkey&next=%2Faccount%2Fsecurity";
 
 /** The reason for a step-up that the sign-in page may name. Only values listed here count; anything else is ignored. */
 export function stepUpReason(query: URLSearchParams): "add-passkey" | null {
