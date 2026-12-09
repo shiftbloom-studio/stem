@@ -165,7 +165,14 @@ const COSE_ALG: Record<string, { import: Parameters<SubtleCrypto["importKey"]>[2
   ES256: { import: { name: "ECDSA", namedCurve: "P-256" }, verify: { name: "ECDSA", hash: "SHA-256" } },
   EdDSA: { import: { name: "Ed25519" }, verify: { name: "Ed25519" } },
   RS256: { import: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, verify: { name: "RSASSA-PKCS1-v1_5" } },
+  "ML-DSA-44": { import: { name: "ML-DSA-44" }, verify: { name: "ML-DSA-44" } },
+  "ML-DSA-65": { import: { name: "ML-DSA-65" }, verify: { name: "ML-DSA-65" } },
+  "ML-DSA-87": { import: { name: "ML-DSA-87" }, verify: { name: "ML-DSA-87" } },
 };
+
+/** ML-DSA passkeys (FIPS 204, COSE kty AKP). Browsers create them when the server offers ML-DSA first. */
+export const ML_DSA = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
+const isMlDsa = (alg: string) => (ML_DSA as readonly string[]).includes(alg);
 
 /** ECDSA signatures in WebAuthn are DER encoded; WebCrypto wants r and s as 32 bytes each. */
 function derToRaw(der: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -189,10 +196,17 @@ function derToRaw(der: Uint8Array): Uint8Array<ArrayBuffer> {
   return raw;
 }
 
-const algOfJwk = (jwk: JWK) => (jwk.kty === "EC" && jwk.crv === "P-256" ? "ES256" : jwk.kty === "OKP" && jwk.crv === "Ed25519" ? "EdDSA" : jwk.kty === "RSA" ? "RS256" : null);
+const algOfJwk = (jwk: JWK) =>
+  jwk.kty === "EC" && jwk.crv === "P-256" ? "ES256"
+  : jwk.kty === "OKP" && jwk.crv === "Ed25519" ? "EdDSA"
+  : jwk.kty === "RSA" ? "RS256"
+  : jwk.kty === "AKP" && isStr(jwk.alg) && isMlDsa(jwk.alg) && isStr(jwk.pub) ? jwk.alg
+  : null;
 
 /** Checks a WebAuthn assertion as a signature over `challenge`: right origin and RP, user present
- * and verified (PIN or biometric), and a valid signature by the passkey. */
+ * and verified (PIN or biometric), and a valid signature by the passkey. ML-DSA passkeys need a
+ * runtime with ML-DSA in WebCrypto (on Workers the webcrypto_modern_algorithms flag); without it the
+ * proof fails with `unsupported_passkey`, never passes. */
 export async function verifyHumanProof(hp: HumanProof, challenge: string, origin: string, rpId: string): Promise<void> {
   if (!hp || typeof hp !== "object" || !isStr(hp.id) || !isStr(hp.authenticatorData) || !isStr(hp.clientDataJSON) || !isStr(hp.signature) || !hp.jwk) fail("invalid_human_proof", "the passkey proof is incomplete");
   let client: { type?: string; challenge?: string; origin?: string; crossOrigin?: boolean };
@@ -213,11 +227,20 @@ export async function verifyHumanProof(hp: HumanProof, challenge: string, origin
   const alg = algOfJwk(hp.jwk);
   if (!alg) fail("invalid_human_proof", "unsupported passkey type");
   const a = COSE_ALG[alg!];
-  const key = await crypto.subtle.importKey("jwk", hp.jwk as JsonWebKey, a.import, false, ["verify"]);
   const data = new Uint8Array(auth.length + 32);
   data.set(auth);
   data.set(await sha256(unb64u(hp.clientDataJSON)), auth.length);
   let sig: Uint8Array<ArrayBuffer> = unb64u(hp.signature);
+  if (isMlDsa(alg!)) {
+    // The signature is raw (no DER), over the same bytes as every other WebAuthn assertion.
+    const key = await crypto.subtle.importKey("jwk", { kty: "AKP", alg, pub: hp.jwk.pub } as JsonWebKey, a.import, false, ["verify"]).catch((e) =>
+      (e as { name?: string })?.name === "NotSupportedError" ? fail("unsupported_passkey", `this runtime can't verify ${alg} passkeys`) : fail("invalid_human_proof", "the passkey key is malformed"),
+    );
+    const ok = await crypto.subtle.verify(a.verify, key, sig, data).catch(() => false);
+    if (!ok) fail("invalid_human_proof", "the passkey signature is wrong");
+    return;
+  }
+  const key = await crypto.subtle.importKey("jwk", hp.jwk as JsonWebKey, a.import, false, ["verify"]);
   if (alg === "ES256") sig = derToRaw(sig);
   if (!(await crypto.subtle.verify(a.verify, key, sig, data))) fail("invalid_human_proof", "the passkey signature is wrong");
 }
