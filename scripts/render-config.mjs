@@ -50,6 +50,15 @@ if (!/^[a-z0-9.-]+$/i.test(env.STEM_HOSTNAME)) {
   process.exit(1);
 }
 
+const signing = (env.SIGNING_ALG || "").trim();
+if (signing) {
+  const parts = signing.split(",").map((s) => s.trim());
+  if (parts.some((p) => !["EdDSA", "ML-DSA-65"].includes(p)) || new Set(parts).size !== parts.length) {
+    console.error(`SIGNING_ALG must be empty, EdDSA, ML-DSA-65 or a comma list of those without duplicates (got "${signing}"). A wrong value at runtime stops every /api/auth route.`);
+    process.exit(1);
+  }
+}
+
 const json = (v) => JSON.stringify(v ?? "").slice(1, -1);
 let config = readFileSync("wrangler.jsonc", "utf8");
 for (const k of Object.keys(REQUIRED)) config = config.replaceAll(`<${k}>`, json(env[k]));
