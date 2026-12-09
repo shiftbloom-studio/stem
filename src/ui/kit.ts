@@ -360,8 +360,8 @@ export function pager(o: { newer?: string | null; older?: string | null } | { pa
  * The confirm step as a form. On its own page it works without JavaScript; with JavaScript the same markup,
  * delivered in a <template>, opens in a <dialog> instead (src/client/app.ts). Cancel comes first.
  */
-export function confirmForm(o: { action: string; csrf: string; title: string; body: string; confirmLabel: string; cancelHref: string; extra?: string; busyLabel?: string }) {
-  return `<form class="confirm-form" method="post" action="${esc(o.action)}">${hidden("_csrf", o.csrf)}<h2>${esc(o.title)}</h2>${o.body}${o.extra || ""}<div class="actions"><a class="ob quiet" href="${esc(o.cancelHref)}" data-cancel>Cancel</a><button class="ob danger" type="submit"${o.busyLabel ? ` data-busy="${esc(o.busyLabel)}"` : ""}>${esc(o.confirmLabel)}</button></div></form>`;
+export function confirmForm(o: { action: string; csrf: string; title: string; body: string; confirmLabel: string; cancelHref: string; cancelLabel?: string; extra?: string; busyLabel?: string }) {
+  return `<form class="confirm-form" method="post" action="${esc(o.action)}">${hidden("_csrf", o.csrf)}<h2>${esc(o.title)}</h2>${o.body}${o.extra || ""}<div class="actions"><a class="ob quiet" href="${esc(o.cancelHref)}" data-cancel>${esc(o.cancelLabel || "Cancel")}</a><button class="ob danger" type="submit"${o.busyLabel ? ` data-busy="${esc(o.busyLabel)}"` : ""}>${esc(o.confirmLabel)}</button></div></form>`;
 }
 
 /** The row button for a destructive action: a link to the confirm page, upgraded to a dialog with JS. */
@@ -395,13 +395,15 @@ export type ShellOpts = {
   jsOptional?: boolean;
   /** Markup for the document head, e.g. a meta refresh inside <noscript>. */
   head?: string;
+  /** `data-` attributes on the body, for the page's script. */
+  data?: Record<string, string>;
 };
 
 /** The dashboard shell: skip link, navigation, main column. Used by the operator pages and the account pages. */
 export function shell(o: ShellOpts) {
   const nav = `<nav class="op-nav" aria-label="${esc(o.nav.label)}"><p class="label">${esc(o.nav.heading)}</p><ul>${o.nav.items.map((i) => `<li><a href="${esc(i.href)}"${i.key === o.nav.current ? ` aria-current="page"` : ""}><span class="long">${esc(i.label)}</span><span class="short">${esc(i.short)}</span></a></li>`).join("")}</ul></nav>`;
   return page(
-    { title: o.title, page: o.script, legal: o.legal, css: kitCss + (o.css || ""), wrapClass: "op-wrap", before: `<a class="skip" href="#main">Skip to content</a>`, clearance: o.clearance, jsOptional: o.jsOptional, head: o.head },
+    { title: o.title, page: o.script, legal: o.legal, css: kitCss + (o.css || ""), wrapClass: "op-wrap", before: `<a class="skip" href="#main">Skip to content</a>`, clearance: o.clearance, jsOptional: o.jsOptional, head: o.head, data: o.data },
     `<div class="op">${nav}<div class="op-main" id="main" tabindex="-1">${flash(o.flash)}${o.body}</div></div>`,
     o.right,
   );
