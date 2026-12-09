@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The font proxy on the real runtime: `caches.default`, the allow-list and the fallback when upstream fails.
+// Real: `caches.default`, the allow-list, the fallback. Stand-in: the upstream fetch is mocked.
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleFonts } from "../../src/assets";

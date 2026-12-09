@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The gateway through real service bindings (see vitest.config.ts): props, HTTP and typed RPC.
+// Real: `gateway.fetch` and the RPC calls cross a service binding. Operator calls go through `app.fetch` in the test isolate.
 import { env } from "cloudflare:workers";
 import { createExecutionContext } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
