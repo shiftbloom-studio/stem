@@ -156,19 +156,23 @@ export function coseToJwk(stored: string): JWK {
   throw new UnsupportedPasskey("unsupported passkey key type");
 }
 
-const mlDsaSupport = new Map<string, Promise<boolean>>();
+/** ML-DSA parameter sets this isolate has imported a passkey key for. Only a successful import counts; failures are
+ * not remembered, so one malformed key can't mark an algorithm unusable for the others. */
+const mlDsaSupported = new Set<string>();
+/** Tests only: forget what this isolate learned about ML-DSA support. */
+export const resetMlDsaSupport = () => mlDsaSupported.clear();
+
 /** The passkey's key as a JWK, if this runtime can verify it: ML-DSA needs WebCrypto support (on Workers the
- * webcrypto_modern_algorithms flag). Checked once per algorithm and isolate. Throws UnsupportedPasskey otherwise. */
+ * webcrypto_modern_algorithms flag). Any import error means not supported. Throws UnsupportedPasskey otherwise. */
 async function mandateKey(stored: string): Promise<JWK> {
   const jwk = coseToJwk(stored);
   if (jwk.kty !== "AKP") return jwk;
   const alg = jwk.alg as string;
-  let ok = mlDsaSupport.get(alg);
-  if (!ok) {
-    ok = crypto.subtle.importKey("jwk", jwk as JsonWebKey, { name: alg }, false, ["verify"]).then(() => true, (e) => (e as { name?: string })?.name !== "NotSupportedError");
-    mlDsaSupport.set(alg, ok);
+  if (!mlDsaSupported.has(alg)) {
+    const ok = await crypto.subtle.importKey("jwk", jwk as JsonWebKey, { name: alg }, false, ["verify"]).then(() => true, () => false);
+    if (!ok) throw new UnsupportedPasskey(`this runtime can't verify ${alg} passkeys`);
+    mlDsaSupported.add(alg);
   }
-  if (!(await ok)) throw new UnsupportedPasskey(`this runtime can't verify ${alg} passkeys`);
   return jwk;
 }
 
