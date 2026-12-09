@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// A small helper for agent sessions: ask stem for a mandate, wait for the person to approve it, hand
-// narrower copies to sub-agents (offline) and sign each request. Node 26+, needs only `jose`.
-// Also usable as a module (import { requestMandate, derive, proof, headers } from "./mandate-agent.mjs").
+// A small helper for agent sessions: get the mandate a person wrote for this agent, hand narrower copies to
+// sub-agents (offline) and sign each request. Node 26+, needs only `jose`.
+// Also usable as a module (import { assignMandate, derive, proof, headers } from "./mandate-agent.mjs").
 //
+//   node tools/mandate-agent.mjs assign --stem https://stem.example.com --mandate <the ID the person gave you> \
+//        [--alg ML-DSA-65|ML-DSA-44|ML-DSA-87|EdDSA] --out agent.json
+//   node tools/mandate-agent.mjs derive --from agent.json --out sub.json --actions upload --prefix screens/2026-11/ --ttl 600
+//   node tools/mandate-agent.mjs call --from sub.json --method POST --url https://drop.example.com/api/upload?filename=screens/2026-11/a.png --file a.png
+//
+// The older way, where the agent proposes the terms itself (EdDSA keys only):
 //   node tools/mandate-agent.mjs request --stem https://stem.example.com --app https://drop.example.com \
 //        --actions upload,list,delete --prefix screens/ --max-bytes 50000000 --ttl 86400 --depth 2 \
 //        --budget-bytes 200000000 --purpose "Publish tonight's screenshots" --out agent.json
-//   node tools/mandate-agent.mjs derive --from agent.json --out sub.json --actions upload --prefix screens/2026-11/ --ttl 600
-//   node tools/mandate-agent.mjs call --from sub.json --method POST --url https://drop.example.com/api/upload?filename=screens/2026-11/a.png --file a.png
 //
 // A wallet file holds the chain and the holder's private key. Keep it like a password.
 import { SignJWT, generateKeyPair, exportJWK, importJWK } from "jose";
@@ -23,9 +27,12 @@ const b64u = (b) => Buffer.from(b).toString("base64url");
 const sha256 = async (s) => b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 const now = () => Math.floor(Date.now() / 1000);
 
-/** A new Ed25519 key for an agent or sub-agent. Returns public and private JWKs. */
-export async function newKey() {
-  const { publicKey, privateKey } = await generateKeyPair("EdDSA", { extractable: true });
+/** The JWS algorithm of a public JWK: Ed25519, P-256 or ML-DSA (FIPS 204, kty AKP). */
+export const algOf = (jwk) => (jwk.kty === "AKP" ? jwk.alg : jwk.kty === "EC" ? "ES256" : "EdDSA");
+
+/** A new key for an agent or sub-agent: Ed25519 by default, or ML-DSA-44/65/87. Returns public and private JWKs. */
+export async function newKey(alg = "EdDSA") {
+  const { publicKey, privateKey } = await generateKeyPair(alg, { extractable: true });
   return { pub: await exportJWK(publicKey), priv: await exportJWK(privateKey) };
 }
 
@@ -56,17 +63,69 @@ export async function requestMandate(stem, terms, { key, fetch: f = fetch } = {}
   };
 }
 
+export const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+export const AGENT_CLIENT = "stem-agent";
+
+/** A DPoP proof (RFC 9449) of `key` for one request to stem. */
+export async function dpop(key, method, url) {
+  const alg = algOf(key.pub);
+  return new SignJWT({ htm: method, htu: url }).setProtectedHeader({ alg, typ: "dpop+jwt", jwk: key.pub }).setIssuedAt().setJti(crypto.randomUUID()).sign(await importJWK(key.priv, alg));
+}
+
+/**
+ * Asks stem for the mandate a person wrote and gave this agent the ID of: an OAuth 2 device authorization request
+ * (RFC 8628) naming the ID, with a DPoP proof of `key`. Resolves with what to show the person (key_words, user_code,
+ * verification_uri_complete) and a wait() that polls the token endpoint, proving the same key each time, until the
+ * person confirms with their passkey. wait() resolves with a wallet { chain: [root], key, mandate_id }.
+ * `sleep` is for tests; it defaults to a real timer.
+ */
+export async function assignMandate(stem, mandateId, { key, alg = "ML-DSA-65", fetch: f = fetch, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+  key ||= await newKey(alg);
+  const deviceUrl = `${stem}/api/auth/mandates/device`;
+  const form = (o) => ({ "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...o });
+  const res = await f(deviceUrl, {
+    method: "POST",
+    headers: form({ dpop: await dpop(key, "POST", deviceUrl) }),
+    body: new URLSearchParams({ client_id: AGENT_CLIENT, authorization_details: JSON.stringify([{ type: "stem_mandate", identifier: mandateId }]) }).toString(),
+  });
+  const r = await res.json();
+  if (!res.ok) throw Object.assign(new Error(`stem refused: ${r.error_description || r.message || res.status}`), { code: r.stem_code || r.error });
+  return {
+    ...r,
+    key,
+    async wait({ signal } = {}) {
+      const tokenUrl = `${stem}/api/auth/oauth2/token`;
+      let interval = r.interval || 5;
+      for (;;) {
+        await sleep(interval * 1000);
+        if (signal?.aborted) throw new Error("aborted");
+        const t = await f(tokenUrl, {
+          method: "POST",
+          headers: form({ dpop: await dpop(key, "POST", tokenUrl) }),
+          body: new URLSearchParams({ grant_type: DEVICE_GRANT, device_code: r.device_code, client_id: AGENT_CLIENT }).toString(),
+        });
+        const b = await t.json();
+        if (t.ok) return { chain: [b.access_token], key, mandate_id: b.mandate_id };
+        if (b.error === "authorization_pending") continue;
+        if (b.error === "slow_down") { interval += 5; continue; }
+        throw Object.assign(new Error(`mandate not assigned: ${b.error}${b.error_description ? ` (${b.error_description})` : ""}`), { code: b.error });
+      }
+    },
+  };
+}
+
 /** Hands a narrower copy to a sub-agent, without calling stem. `holder` is the sub-agent's public JWK
  * (it keeps its own private key); `rights` must fit inside the parent's, `ttl` inside its lifetime. */
 export async function derive(wallet, { holder, rights, ttl = 600 }) {
   const parent = wallet.chain[wallet.chain.length - 1];
   const p = JSON.parse(Buffer.from(parent.split(".")[1], "base64url").toString());
   const exp = Math.min(p.exp, now() + ttl);
+  const alg = algOf(wallet.key.pub);
   return new SignJWT({ par_hash: await sha256(parent), cnf: { jwk: holder }, authorization_details: rights, del_depth: wallet.chain.length })
-    .setProtectedHeader({ alg: "EdDSA", typ: MANDATE_TYP })
+    .setProtectedHeader({ alg, typ: MANDATE_TYP })
     .setIssuedAt()
     .setExpirationTime(exp)
-    .sign(await importJWK(wallet.key.priv, "EdDSA"));
+    .sign(await importJWK(wallet.key.priv, alg));
 }
 
 /** The rights at the end of a wallet's chain. */
@@ -75,11 +134,12 @@ export const rightsOf = (wallet) => JSON.parse(Buffer.from(wallet.chain[wallet.c
 /** Proof of possession for one request (method and URL without query), valid for a minute. */
 export async function proof(wallet, method, url) {
   const u = new URL(url);
+  const alg = algOf(wallet.key.pub);
   return new SignJWT({ htm: method.toUpperCase(), htu: `${u.origin}${u.pathname}`, ath: await sha256(wallet.chain[wallet.chain.length - 1]) })
-    .setProtectedHeader({ alg: "EdDSA", typ: POP_TYP })
+    .setProtectedHeader({ alg, typ: POP_TYP })
     .setIssuedAt()
     .setJti(crypto.randomUUID())
-    .sign(await importJWK(wallet.key.priv, "EdDSA"));
+    .sign(await importJWK(wallet.key.priv, alg));
 }
 
 /** The two headers for one request. */
@@ -105,7 +165,21 @@ const right = (a, base = {}) => {
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const a = args(rest);
-  if (cmd === "request") {
+  if (cmd === "assign") {
+    // The key is written before anything is sent, so a second run after a crash asks with the same key.
+    const out = a.out || "agent.json";
+    if (!a.stem || !a.mandate) { console.error("usage: mandate-agent.mjs assign --stem <url> --mandate <id> [--alg ML-DSA-65|ML-DSA-44|ML-DSA-87|EdDSA] --out agent.json"); process.exit(2); }
+    let key;
+    try { key = JSON.parse(readFileSync(out, "utf8")).key; } catch { key = undefined; }
+    if (!key) { key = await newKey(String(a.alg || "ML-DSA-65")); writeFileSync(out, JSON.stringify({ chain: [], key }), { mode: 0o600 }); }
+    const r = await assignMandate(String(a.stem).replace(/\/$/, ""), String(a.mandate), { key });
+    console.error(`asked stem for the mandate. the person must confirm:  ${r.key_words.split(" ").join(" · ")}   code ${r.user_code}`);
+    console.error(`or send them: ${r.verification_uri_complete}`);
+    const wallet = await r.wait();
+    writeFileSync(out, JSON.stringify(wallet), { mode: 0o600 });
+    const exp = JSON.parse(Buffer.from(wallet.chain[0].split(".")[1], "base64url").toString()).exp;
+    console.error(`assigned. this agent may act until ${new Date(exp * 1000).toISOString()}. saved to ${out}`);
+  } else if (cmd === "request") {
     const terms = { authorization_details: [right(a)], purpose: a.purpose || "Agent session", ttl: Number(a.ttl || 86400), del_max_depth: Number(a.depth || 0) };
     const budget = {};
     if (a["budget-bytes"]) budget.bytes = Number(a["budget-bytes"]);
@@ -118,7 +192,7 @@ async function main() {
     console.error(`Approved. Saved to ${a.out || "agent.json"}.`);
   } else if (cmd === "derive") {
     const parent = JSON.parse(readFileSync(a.from, "utf8"));
-    const key = await newKey();
+    const key = await newKey(algOf(parent.key.pub));
     const base = rightsOf(parent)[0];
     const token = await derive(parent, { holder: key.pub, rights: [right(a, base)], ttl: Number(a.ttl || 600) });
     writeFileSync(a.out || "sub.json", JSON.stringify({ chain: [...parent.chain, token], key }), { mode: 0o600 });
@@ -133,7 +207,7 @@ async function main() {
     const res = await fetch(a.url, init);
     console.log(res.status, await res.text());
   } else {
-    console.error("usage: mandate-agent.mjs request|derive|headers|call [--options], see the top of this file");
+    console.error("usage: mandate-agent.mjs assign|request|derive|headers|call [--options], see the top of this file");
     process.exit(2);
   }
 }

@@ -73,9 +73,13 @@ const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)))
 const hmac = async (key: ArrayBuffer | Uint8Array, data: string) =>
   crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), new TextEncoder().encode(data));
 
+/** The two CSRF contexts: a token made for one dashboard is worthless on the other. */
+export const OPERATOR_CSRF = "stem-operator-csrf-v1";
+export const ACCOUNT_CSRF = "stem-account-csrf-v1";
+
 /** The hidden `_csrf` value of every form: an HMAC bound to the session, under a key derived from the auth secret. Stateless; changes with each sign-in. */
-export async function csrfToken(env: Env, sessionId: string): Promise<string> {
-  const key = await hmac(new TextEncoder().encode(env.BETTER_AUTH_SECRET), "stem-operator-csrf-v1");
+export async function csrfToken(env: Env, sessionId: string, context: string = OPERATOR_CSRF): Promise<string> {
+  const key = await hmac(new TextEncoder().encode(env.BETTER_AUTH_SECRET), context);
   return b64u(await hmac(key, sessionId));
 }
 
@@ -83,7 +87,8 @@ export async function csrfToken(env: Env, sessionId: string): Promise<string> {
  * For every POST. Better Auth guards /api/auth/*, not these forms, so three checks here:
  * Origin (or Referer) is stem's own origin, Sec-Fetch-Site (when sent) is same-origin or none, and `_csrf` is the session's token.
  */
-export async function checkCsrf(c: C): Promise<boolean> {
+type FormRequest = { env: Env; req: { header(name: string): string | undefined; parseBody(): Promise<Record<string, unknown>> } };
+export async function checkCsrfFor(c: FormRequest, sessionId: string, context: string): Promise<boolean> {
   const own = new URL(c.env.STEM_URL).origin;
   const origin = c.req.header("origin");
   let from: string | null = origin ?? null;
@@ -93,8 +98,10 @@ export async function checkCsrf(c: C): Promise<boolean> {
   if (site && site !== "same-origin" && site !== "none") return false;
   const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
   const sent = form["_csrf"];
-  return typeof sent === "string" && timingSafeEqual(sent, await csrfToken(c.env, c.get("operator").sessionId));
+  return typeof sent === "string" && timingSafeEqual(sent, await csrfToken(c.env, sessionId, context));
 }
+
+export const checkCsrf = (c: C) => checkCsrfFor(c, c.get("operator").sessionId, OPERATOR_CSRF);
 
 /** The answer to a POST that failed the check. */
 export const csrfRejected = (env: Env) => page(notHerePage(env, "Request refused", "That form didn't come from this page. Go back to the dashboard and try again.", "forbidden"), 403);
@@ -106,12 +113,12 @@ const FLASH = "__Host-stem.flash";
 const KINDS = new Set<string>(["ok", "err", "info"]);
 
 /** A message for the next page, in a __Host- cookie (no Domain, so no sibling subdomain can set it) that lives a minute. Never put ids or addresses in it. */
-export function setFlash(c: C, kind: FlashKind, text: string) {
+export function setFlash(c: Context, kind: FlashKind, text: string) {
   setCookie(c, FLASH, `${kind}:${text.slice(0, 200)}`, { path: "/", maxAge: 60, secure: true, httpOnly: true, sameSite: "Lax" });
 }
 
 /** Reads the flash message and clears it. */
-export function takeFlash(c: C): { kind: FlashKind; text: string } | null {
+export function takeFlash(c: Context): { kind: FlashKind; text: string } | null {
   const raw = getCookie(c, FLASH);
   if (!raw) return null;
   deleteCookie(c, FLASH, { path: "/", secure: true });

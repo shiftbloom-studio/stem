@@ -78,7 +78,8 @@ describe("the gate", () => {
     expect(r.status).toBe(403);
     expect(html).toContain("Confirm it&#39;s you");
     expect(html).toContain("no passkey");
-    expect(html).toContain('href="/account"');
+    expect(html).toContain('href="/account/security"');
+    expect(html).toContain("A code by email will not open the dashboard");
     expect(html).not.toContain("Confirm with your passkey");
     new SoftPasskey(env, user.id);
     const again = await b.fetch("/operator");

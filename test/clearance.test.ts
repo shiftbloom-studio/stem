@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, expect } from "vitest";
-import { accountPage, signInPage } from "../src/ui/pages";
+import { signInPage } from "../src/ui/pages";
+import { overviewPage } from "../src/ui/account/overview";
 
 const ui = (key: string | null) => ({ legal: false, turnstileSiteKey: key, origin: "https://stem.example" });
+const accountPage = (u: ReturnType<typeof ui>) => overviewPage({ ui: u, email: "pat@example.test", name: "Pat", csrf: "token" }, { operator: false, counts: { passkeys: 1, teams: 0, apps: 0, agents: null }, needs: [] });
 const widgets = (html: string) => html.match(/class="cf-turnstile"/g)?.length ?? 0;
 
 describe("Turnstile pre-clearance", () => {

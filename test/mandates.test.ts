@@ -5,14 +5,15 @@ import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash, createPublicKey, randomBytes, generateKeyPairSync, sign as nodeSign, type KeyObject } from "node:crypto";
-import { SignJWT, generateKeyPair, exportJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
+import { SignJWT, generateKeyPair, exportJWK, importJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
-import { MAX_DEPTH, coseToJwk, UnsupportedPasskey, resetMlDsaSupport } from "../src/mandates/plugin";
+import { MAX_DEPTH, coseToJwk, UnsupportedPasskey, resetMlDsaSupport, stopMandatesOf } from "../src/mandates/plugin";
+import { cleanupMandates } from "../src/cleanup";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
 import { verifyMandate, verifyHumanProof, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
 // @ts-expect-error plain JS module
-import { newKey, requestJwt, derive, headers, proof } from "../tools/mandate-agent.mjs";
+import { newKey, requestJwt, derive, headers, proof, assignMandate, dpop, DEVICE_GRANT } from "../tools/mandate-agent.mjs";
 
 const ORIGIN = "https://stem.test";
 const DROP = "https://drop.test";
@@ -150,6 +151,53 @@ async function approvedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<
   // mandates.mldsa.test.ts runs this whole file with the root signed by ML-DSA-65.
   if (process.env.STEM_TEST_SIGNING_ALG) expect(decodeProtectedHeader(c.mandate).alg).toBe(process.env.STEM_TEST_SIGNING_ALG.split(",")[0]);
   return { chain: [c.mandate], key: agent, id: decodeJwt(c.mandate).jti as string };
+}
+
+// ---------- the device flow: the person writes the mandate, the agent asks for it by ID ----------
+
+/** The agent talks to stem through the tool module, from an address of its own (the device endpoint allows 10 a minute per address). */
+const agentFetch = (env: Env) => (url: string, init: RequestInit = {}) =>
+  app.fetch(new Request(url, { ...init, headers: { ...(init.headers as Record<string, string>), "cf-connecting-ip": `198.51.${randomBytes(1)[0]}.${randomBytes(1)[0]}`, "cf-ipcountry": "DE" } }), env, ctx as never);
+const noSleep = async () => {};
+type Asking = { request_id: string; user_code: string; words: string[]; thumbprint: string; alg: string; at: string; country: string | null };
+type DraftBody = { id: string; state: string; asking: Asking | null; flows_left: number; mandate_id: string | null };
+
+async function createDraft(b: Browser, terms: Record<string, unknown> = {}, name = "Screenshot bot") {
+  const r = await b.json("/api/auth/mandates/create", { name, terms: { authorization_details: ROOT_RIGHTS, purpose: "Publish tonight's screenshots", ttl: 3600, del_max_depth: 2, ...terms } });
+  expect(r.status).toBe(200);
+  return ((await r.json()) as { mandate_id: string }).mandate_id;
+}
+const draftOf = async (b: Browser, id: string) => (await (await b.fetch(`/api/auth/mandates/draft?id=${id}`)).json()) as DraftBody;
+
+async function confirmRequest(b: Browser, pk: Passkey, requestId: string) {
+  const prep = await b.json("/api/auth/mandates/prepare", { request_id: requestId });
+  expect(prep.status).toBe(200);
+  const p = (await prep.json()) as { publicKey: { challenge: string } };
+  return b.json("/api/auth/mandates/approve", { request_id: requestId, response: pk.assert(p.publicKey.challenge) });
+}
+
+/** The whole new path: create, device request by the tool, confirm with the passkey, the tool's poll returns the root. */
+async function assignedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<string, unknown> = {}, alg = "EdDSA") {
+  const id = await createDraft(b, terms);
+  const ask = await assignMandate(ORIGIN, id, { alg, fetch: agentFetch(env), sleep: noSleep });
+  const d = await draftOf(b, id);
+  expect(d.state).toBe("asking");
+  expect(d.asking!.words.join(" ")).toBe(ask.key_words);
+  expect((await confirmRequest(b, pk, d.asking!.request_id)).status).toBe(200);
+  const wallet = (await ask.wait()) as { chain: string[]; key: { pub: JWK; priv: JWK }; mandate_id: string };
+  if (process.env.STEM_TEST_SIGNING_ALG) expect(decodeProtectedHeader(wallet.chain[0]).alg).toBe(process.env.STEM_TEST_SIGNING_ALG.split(",")[0]);
+  return { ...wallet, id };
+}
+
+/** One poll of the token endpoint, by hand: the device code, proven by `key`. */
+async function poll(env: Env, deviceCode: string, key: { pub: JWK; priv: JWK }) {
+  const url = `${ORIGIN}/api/auth/oauth2/token`;
+  const r = await agentFetch(env)(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", dpop: await dpop(key, "POST", url) },
+    body: new URLSearchParams({ grant_type: DEVICE_GRANT, device_code: deviceCode, client_id: "stem-agent" }).toString(),
+  });
+  return { status: r.status, body: (await r.json()) as Record<string, unknown> };
 }
 
 describe("mandates: the whole flow", () => {
@@ -313,8 +361,10 @@ describe("mandates: the whole flow", () => {
       prev = t.hash;
     }
     expect((await eve.fetch(`/api/auth/mandates/trail?id=${root.id}`)).status).toBe(404);
-    // The account page has the section.
-    expect(await (await b.fetch("/account")).text()).toContain("Your agents");
+    // The account dashboard has the Agents area, with the mandate in its list.
+    const area = await (await b.fetch("/account/agents")).text();
+    expect(area).toContain("<h1>Agents</h1>");
+    expect(area).toContain(`href="/account/agents/${root.id}"`);
   });
 
   it("answers over HTTP for apps without a service binding", async () => {
@@ -600,6 +650,32 @@ describe("mandates: size of a full chain", () => {
     expect(result.typical.headers).toBeLessThan(16_384);
     expect(result.mlDsa44Passkey.headers).toBeLessThan(16_384);
   });
+
+  // The same chains with ML-DSA-65 agent keys, handed over through the device flow: every hop and every proof is ML-DSA-65.
+  it("measures ML-DSA-65 agent keys: root alone, one hop, four hops", async () => {
+    const measurePq = async (key: Passkey) => {
+      const root = await assignedMandate(env, b, key, { authorization_details: ROOT_RIGHTS, del_max_depth: MAX_DEPTH }, "ML-DSA-65");
+      const url = `${DROP}/api/upload`;
+      const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
+      const n = (t: string) => Buffer.byteLength(t);
+      const sizes = (h: { authorization: string; "mandate-pop": string }) => ({ authorization: n(h.authorization), pop: n(h["mandate-pop"]), headers: n(h.authorization) + n(h["mandate-pop"]) });
+      let wallet = { chain: [...root.chain], key: root.key };
+      const alone = sizes(await headers(wallet, "POST", url));
+      let oneHop = alone;
+      for (let i = 0; i < MAX_DEPTH; i++) {
+        const next = await newKey("ML-DSA-65");
+        wallet = { chain: [...wallet.chain, await derive(wallet, { holder: next.pub, rights: ROOT_RIGHTS, ttl: 600 })], key: next };
+        if (i === 0) oneHop = sizes(await headers(wallet, "POST", url));
+      }
+      const h = await headers(wallet, "POST", url);
+      expect((await verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url })).depth).toBe(MAX_DEPTH);
+      return { root: n(root.chain[0]), hop: n(wallet.chain[1]), rootAlone: alone, rootPlusOneHop: oneHop, rootPlusFourHops: sizes(h) };
+    };
+    const result = { alg: process.env.STEM_TEST_SIGNING_ALG || "EdDSA", agentKey: "ML-DSA-65", es256Passkey: await measurePq(pk), mlDsa44Passkey: await measurePq(pq) };
+    console.log("[mandate chain sizes, ML-DSA-65 agent keys]", JSON.stringify(result));
+    // Workers take 128 KB of headers; Node's 16 KB and the common 8 KB per line are in docs/mandates.md.
+    expect(result.mlDsa44Passkey.rootPlusFourHops.headers).toBeLessThan(128 * 1024);
+  });
 });
 
 describe("mandates: first call after a switch to ML-DSA-65", () => {
@@ -614,5 +690,394 @@ describe("mandates: first call after a switch to ML-DSA-65", () => {
     sb.cookies = b.cookies;
     const root = await approvedMandate(switched, sb, pk);
     expect(decodeProtectedHeader(root.chain[0]).alg).toBe("ML-DSA-65");
+  });
+});
+
+// Last: its gateway calls fill the isolate's JWKS cache with this stem's keys.
+describe("mandates: the person writes it, the agent asks for it by ID", () => {
+  const env = makeEnv();
+  const gw = new MandateGateway(ctx as never, env);
+  const b = new Browser(env);
+  const pk = new Passkey();
+  let user: { id: string };
+  beforeAll(async () => {
+    user = await signIn(b, "ada@example.com");
+    pk.enrol(env, user.id);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  for (const alg of ["EdDSA", "ML-DSA-65"]) {
+    it(`hands the mandate to one ${alg} key: create, device request, confirm, token, authorize`, async () => {
+      const id = await createDraft(b, { budget: { calls: 10 } });
+      expect((await draftOf(b, id)).state).toBe("open");
+      const ask = await assignMandate(ORIGIN, id, { alg, fetch: agentFetch(env), sleep: noSleep });
+      expect(ask).toMatchObject({ verification_uri: `${ORIGIN}/mandates/confirm`, verification_uri_complete: `${ORIGIN}/mandates/confirm?user_code=${ask.user_code}`, expires_in: 600, interval: 5 });
+      expect(ask.device_code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(ask.key_words.split(" ")).toHaveLength(4);
+      // Before the person answers, the poll says so.
+      expect((await poll(env, ask.device_code, ask.key)).body.error).toBe("authorization_pending");
+
+      // The person sees who asks next to their own terms; nobody else sees anything.
+      const d = await draftOf(b, id);
+      expect(d.asking).toMatchObject({ user_code: ask.user_code, alg, country: "DE" });
+      const page = await b.fetch(`/mandates/confirm?user_code=${ask.user_code.toLowerCase().replace("-", "")}`);
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      for (const w of ask.key_words.split(" ")) expect(html).toContain(w);
+      expect(html).toContain("Screenshot bot");
+      expect(html).toContain("My agent shows these four words");
+      expect(html).not.toContain("198.51.");
+
+      expect((await confirmRequest(b, pk, d.asking!.request_id)).status).toBe(200);
+      const wallet = await ask.wait();
+      expect(wallet.mandate_id).toBe(id);
+      const root = decodeJwt(wallet.chain[0]);
+      expect(root).toMatchObject({ jti: id, sub: user.id, authorization_details: ROOT_RIGHTS, budget: { calls: 10 }, del_max_depth: 2 });
+      expect(root.cnf).toEqual({ jwk: ask.key.pub });
+      expect(root.exp! - root.iat!).toBe(3600);
+
+      // The token response is the root, typed Mandate, and the same key may fetch it again.
+      const again = await poll(env, ask.device_code, ask.key);
+      expect(again.status).toBe(200);
+      expect(again.body).toMatchObject({ access_token: wallet.chain[0], token_type: "Mandate", mandate_id: id, authorization_details: ROOT_RIGHTS });
+      expect(again.body.refresh_token).toBeUndefined();
+
+      // The agent acts, and a helper with a key of the same kind acts below it.
+      const url = `${DROP}/api/upload`;
+      vi.useFakeTimers({ now: Date.now() + 300_000, toFake: ["Date"] }); // the gateway's JWKS cache holds the stems of the describes above
+      const h = await headers(wallet, "POST", url);
+      expect(await gw.authorize({ chain: parseAuthorization(h.authorization)!, pop: h["mandate-pop"], method: "POST", url, action: "upload", path: "screens/a.png", bytes: 1 })).toMatchObject({ allowed: true, mandate: id, depth: 0 });
+      const helper = await newKey(alg);
+      const sub = { chain: [...wallet.chain, await derive(wallet, { holder: helper.pub, rights: [{ ...ROOT_RIGHTS[0], actions: ["upload"] }] })], key: helper };
+      expect(decodeProtectedHeader(sub.chain[1]).alg).toBe(alg);
+      const hs = await headers(sub, "POST", url);
+      expect(decodeProtectedHeader(hs["mandate-pop"]).alg).toBe(alg);
+      expect(await gw.authorize({ chain: parseAuthorization(hs.authorization)!, pop: hs["mandate-pop"], method: "POST", url, action: "upload", path: "screens/b.png", bytes: 1 })).toMatchObject({ allowed: true, mandate: id, depth: 1 });
+      vi.useRealTimers();
+
+      // The person's views.
+      expect(await draftOf(b, id)).toMatchObject({ state: "assigned", mandate_id: id });
+      const detail = (await (await b.fetch(`/api/auth/mandates/detail?id=${id}`)).json()) as Record<string, unknown>;
+      expect(detail).toMatchObject({ kind: "mandate", id, name: "Screenshot bot", state: "active", budget: { calls: 10 }, agent: { thumbprint: d.asking!.thumbprint, words: d.asking!.words, alg, country: "DE" }, passkey: { alg: "ES256" } });
+      const list = (await (await b.fetch("/api/auth/mandates/list")).json()) as { id: string; kind: string; state: string; algs: unknown }[];
+      expect(list.find((m) => m.id === id)).toMatchObject({ kind: "mandate", state: "active", algs: { agent: alg, passkey: "ES256" } });
+      // Nothing went into the OAuth token tables.
+      const db = env.DB as unknown as DatabaseSync;
+      expect((db.prepare(`select count(*) as n from "oauthAccessToken"`).get() as { n: number }).n).toBe(0);
+    });
+  }
+
+  it("gives nothing to another key polling with the device code", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const thief = await newKey();
+    expect(await poll(env, ask.device_code, thief)).toMatchObject({ status: 400, body: { error: "invalid_dpop_proof" } });
+    expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
+    const stolen = await poll(env, ask.device_code, thief);
+    expect(stolen).toMatchObject({ status: 400, body: { error: "invalid_dpop_proof" } });
+    expect(stolen.body.access_token).toBeUndefined();
+    expect((await poll(env, ask.device_code, ask.key)).status).toBe(200);
+    // An unknown device code and a missing proof.
+    expect((await poll(env, "x".repeat(43), ask.key)).body.error).toBe("invalid_grant");
+    const url = `${ORIGIN}/api/auth/oauth2/token`;
+    const bare = await agentFetch(env)(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: DEVICE_GRANT, device_code: ask.device_code, client_id: "stem-agent" }).toString() });
+    expect(((await bare.json()) as { error: string }).error).toBe("invalid_dpop_proof");
+  });
+
+  it("holds one pending request per mandate: another key is refused, the same key replaces its own", async () => {
+    const id = await createDraft(b);
+    const first = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    await expect(assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_BUSY" });
+    // The same key again: a new code, and the first one stops working.
+    const second = await assignMandate(ORIGIN, id, { key: first.key, fetch: agentFetch(env), sleep: noSleep });
+    expect(second.device_code).not.toBe(first.device_code);
+    expect((await poll(env, first.device_code, first.key)).body.error).toBe("expired_token");
+    // Polling faster than the interval costs a slow_down.
+    expect((await poll(env, second.device_code, first.key)).body.error).toBe("authorization_pending");
+    expect((await poll(env, second.device_code, first.key)).body.error).toBe("slow_down");
+    // Two other keys at once: still nobody else gets in.
+    const both = await Promise.allSettled([0, 1].map(() => assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })));
+    expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    // "Not my agent" frees the slot and tells the agent.
+    expect((await b.json("/api/auth/mandates/deny", { request_id: (await draftOf(b, id)).asking!.request_id })).status).toBe(200);
+    expect((await poll(env, second.device_code, first.key)).body.error).toBe("access_denied");
+    expect((await draftOf(b, id)).state).toBe("open");
+    const other = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    expect(other.user_code).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
+  });
+
+  it("two keys asking at the same moment: one gets a code, the other MANDATE_BUSY", async () => {
+    const id = await createDraft(b);
+    const both = await Promise.allSettled([0, 1].map(() => assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })));
+    expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: { code: "MANDATE_BUSY" } });
+  });
+
+  it("two approvals at once give one root", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const requestId = (await draftOf(b, id)).asking!.request_id;
+    const prep = (await (await b.json("/api/auth/mandates/prepare", { request_id: requestId })).json()) as { publicKey: { challenge: string } };
+    const objects = (env.MANDATE as unknown as { objects: Map<string, MandateState> }).objects;
+    const open = vi.spyOn(MandateState.prototype, "open");
+    const [x, y] = await Promise.all([0, 1].map(() => b.json("/api/auth/mandates/approve", { request_id: requestId, response: pk.assert(prep.publicKey.challenge) })));
+    expect([x.status, y.status].sort()).toEqual([200, 409]);
+    expect(((await (x.status === 409 ? x : y).json()) as { code: string }).code).toBe("ALREADY_ASSIGNED");
+    expect(open.mock.calls.length).toBe(1);
+    expect(objects.has(id)).toBe(true);
+    const db = env.DB as unknown as DatabaseSync;
+    expect((db.prepare(`select count(*) as n from "mandate" where "id" = ?`).get(id) as { n: number }).n).toBe(1);
+    expect((await ask.wait()).mandate_id).toBe(id);
+    // Assigned is assigned: no further flow.
+    await expect(assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_ASSIGNED" });
+  });
+
+  it("never hands a written mandate out through the old collect endpoint, by request id alone", async () => {
+    // The create endpoint allows 20 a minute per address, and this file's tests share one: start a new minute.
+    vi.useFakeTimers({ now: Date.now() + 120_000, toFake: ["Date"] });
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const requestId = (await draftOf(b, id)).asking!.request_id;
+    const collect = async () => (await (await agentPost(env, "/api/auth/mandates/collect", { request_id: requestId })).json()) as Record<string, unknown>;
+    // Waiting, and approved: the answer is the same, and it carries no root.
+    expect(await collect()).toEqual({ status: "expired" });
+    expect((await confirmRequest(b, pk, requestId)).status).toBe(200);
+    expect(await collect()).toEqual({ status: "expired" });
+    // The agent that holds the key still gets it through the device grant.
+    expect((await ask.wait()).mandate_id).toBe(id);
+    // The agent-first flow collects as before.
+    const old = await approvedMandate(env, b, pk);
+    expect(old.chain[0]).toBeTruthy();
+  });
+
+  it("puts the person's mandates in 'Download my data', written and handed over, without tokens or keys", async () => {
+    vi.useFakeTimers({ now: Date.now() + 240_000, toFake: ["Date"] }); // a new minute for the create limit
+    const c = new Browser(env);
+    const u = await signIn(c, "export@example.com");
+    const cpk = new Passkey();
+    cpk.enrol(env, u.id);
+    const w = await assignedMandate(env, c, cpk, { budget: { calls: 5 } });
+    const waiting = await createDraft(c, {}, "Night run");
+    const text = await (await c.fetch("/api/auth/stem/export")).text();
+    const data = JSON.parse(text) as { mandates: Record<string, unknown>[]; mandates_not_handed_over: Record<string, unknown>[] };
+    expect(data.mandates).toHaveLength(1);
+    expect(data.mandates[0]).toMatchObject({
+      id: w.id, name: "Screenshot bot", purpose: "Publish tonight's screenshots", state: "active", rights: ROOT_RIGHTS, budget: { calls: 5 },
+      agent_key_alg: "EdDSA", assigned_from_country: "DE", agent_key_thumbprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    });
+    expect(data.mandates_not_handed_over).toHaveLength(1);
+    expect(data.mandates_not_handed_over[0]).toMatchObject({ id: waiting, name: "Night run", state: "open", lifetime_seconds: 3600, helper_levels: 2 });
+    // Nothing that works as a credential: no root token, no private key, no public key of the agent.
+    expect(text).not.toContain(w.chain[0]);
+    expect(text).not.toContain(w.key.priv.d as string);
+    expect(text).not.toContain('"jwk"');
+    // Another person's export holds none of it.
+    const other = JSON.parse(await (await b.fetch("/api/auth/stem/export")).text()) as { mandates: { id: string }[] };
+    expect(other.mandates.some((m) => m.id === w.id)).toBe(false);
+    // Stopped: the export says so.
+    expect((await c.json("/api/auth/mandates/revoke", { id: w.id })).status).toBe(200);
+    const after = JSON.parse(await (await c.fetch("/api/auth/stem/export")).text()) as { mandates: { state: string; stopped_at: string | null }[] };
+    expect(after.mandates[0]).toMatchObject({ state: "revoked", stopped_at: expect.any(String) });
+  });
+
+  it("a failure while handing over is not 'already assigned': nothing is taken, and confirming again works", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const requestId = (await draftOf(b, id)).asking!.request_id;
+    const db = env.DB as unknown as DatabaseSync;
+    const rows = () => (db.prepare(`select count(*) as n from "mandate" where "id" = ?`).get(id) as { n: number }).n;
+    const status = () => (db.prepare(`select "status" from "mandateDraft" where "id" = ?`).get(id) as { status: string }).status;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // The database fails when the mandate row is written.
+    db.exec(`create trigger fail_mandate before insert on "mandate" begin select raise(abort, 'disk I/O error'); end`);
+    const dbDown = await confirmRequest(b, pk, requestId);
+    db.exec(`drop trigger fail_mandate`);
+    expect(dbDown.status).toBe(503);
+    expect(((await dbDown.json()) as { code: string }).code).toBe("TRY_AGAIN");
+    expect(status()).toBe("open");
+    expect(rows()).toBe(0);
+
+    // The object fails to open: the row it wrote goes again, and the mandate is open.
+    const open = vi.spyOn(MandateState.prototype, "open").mockImplementationOnce(() => { throw new Error("object unavailable"); });
+    const objectDown = await confirmRequest(b, pk, requestId);
+    expect(objectDown.status).toBe(503);
+    expect(((await objectDown.json()) as { code: string }).code).toBe("TRY_AGAIN");
+    expect(status()).toBe("open");
+    expect(rows()).toBe(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect((await draftOf(b, id)).state).toBe("asking");
+
+    // Nothing was burned: the same request, confirmed again, hands the mandate over.
+    expect((await confirmRequest(b, pk, requestId)).status).toBe(200);
+    expect((await ask.wait()).mandate_id).toBe(id);
+    expect(rows()).toBe(1);
+    expect(status()).toBe("assigned");
+  });
+
+  it("hands the root out once: a poll within a minute gets it again, a later one is expired", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
+    const first = await poll(env, ask.device_code, ask.key);
+    expect(first.status).toBe(200);
+    // The answer was lost on the way: the same key asks again at once and gets the same root.
+    const retry = await poll(env, ask.device_code, ask.key);
+    expect(retry.status).toBe(200);
+    expect(retry.body.access_token).toBe(first.body.access_token);
+    // After a minute the code is spent, for the right key as well.
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    expect(await poll(env, ask.device_code, ask.key)).toMatchObject({ status: 400, body: { error: "expired_token" } });
+    expect(await poll(env, ask.device_code, ask.key)).toMatchObject({ status: 400, body: { error: "expired_token" } });
+    // The mandate itself stays assigned.
+    expect((await draftOf(b, id)).state).toBe("assigned");
+  });
+
+  it("keeps the country out of the audit row for an ask: the owner sees it, operators do not need it", async () => {
+    vi.useFakeTimers({ now: Date.now() + 360_000, toFake: ["Date"] }); // a new minute for the create limit
+    const id = await createDraft(b);
+    await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const db = env.DB as unknown as DatabaseSync;
+    const row = db.prepare(`select "detail" from "auditLog" where "action" = 'mandate.ask' and "targetId" = ?`).get(id) as { detail: string };
+    expect(JSON.parse(row.detail)).toEqual({ thumbprint: expect.any(String), alg: "EdDSA" });
+    // The owner still sees it on the request.
+    expect((await draftOf(b, id)).asking).toMatchObject({ country: "DE" });
+  });
+
+  it("answers 404 to everyone but the mandate's owner", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const requestId = (await draftOf(b, id)).asking!.request_id;
+    const eve = new Browser(env);
+    const evePk = new Passkey();
+    evePk.enrol(env, (await signIn(eve, "eve@example.com")).id);
+    expect((await eve.fetch(`/api/auth/mandates/draft?id=${id}`)).status).toBe(404);
+    expect((await eve.fetch(`/api/auth/mandates/detail?id=${id}`)).status).toBe(404);
+    expect((await eve.json("/api/auth/mandates/discard", { id })).status).toBe(404);
+    expect((await eve.fetch(`/mandates/confirm?user_code=${ask.user_code}`)).status).toBe(404);
+    expect((await eve.fetch(`/mandates/confirm?request=${requestId}`)).status).toBe(404);
+    expect((await eve.json("/api/auth/mandates/prepare", { request_id: requestId })).status).toBe(404);
+    expect((await eve.json("/api/auth/mandates/approve", { request_id: requestId, response: evePk.assert(b64u(randomBytes(32))) })).status).toBe(404);
+    expect((await eve.json("/api/auth/mandates/deny", { request_id: requestId })).status).toBe(404);
+    expect(((await (await eve.fetch("/api/auth/mandates/list")).json()) as unknown[]).length).toBe(0);
+    // Still waiting for the owner.
+    expect((await draftOf(b, id)).state).toBe("asking");
+  });
+
+  it("refuses new flows for discarded, lapsed, locked and unknown mandates, and validates what the agent sends", async () => {
+    const flow = (id: string, o: { alg?: string; key?: unknown } = { alg: "EdDSA" }) => assignMandate(ORIGIN, id, { ...o, fetch: agentFetch(env), sleep: noSleep });
+    // Discarded: the pending request dies with it.
+    const gone = await createDraft(b);
+    const ask = await flow(gone);
+    expect((await b.json("/api/auth/mandates/discard", { id: gone })).status).toBe(200);
+    expect((await poll(env, ask.device_code, ask.key)).body.error).toBe("access_denied");
+    await expect(flow(gone)).rejects.toMatchObject({ code: "MANDATE_ENDED" });
+    expect((await draftOf(b, gone)).state).toBe("discarded");
+    // Past its 24 hours, before and after the daily cleanup marked it.
+    const old = await createDraft(b);
+    const db = env.DB as unknown as DatabaseSync;
+    db.prepare(`update "mandateDraft" set "assignBy" = ? where "id" = ?`).run(new Date(Date.now() - 1000).toISOString(), old);
+    await expect(flow(old)).rejects.toMatchObject({ code: "MANDATE_ENDED" });
+    expect((await draftOf(b, old)).state).toBe("lapsed");
+    const auth = (await import("../src/auth")).createAuth(env);
+    expect(await cleanupMandates(env, (await auth.$context).adapter as never)).toMatchObject({ mandatesLapsed: 1 });
+    expect((db.prepare(`select "status" from "mandateDraft" where "id" = ?`).get(old) as { status: string }).status).toBe("lapsed");
+    await cleanupMandates(env, (await auth.$context).adapter as never, Date.now() + 8 * 86_400_000);
+    for (const gone2 of [gone, old]) expect(db.prepare(`select "id" from "mandateDraft" where "id" = ?`).get(gone2)).toBeUndefined();
+    // Ten flows without a confirmation close it.
+    const busy = await createDraft(b);
+    const key = await newKey();
+    for (let i = 0; i < 10; i++) await flow(busy, { key });
+    await expect(flow(busy, { key })).rejects.toMatchObject({ code: "MANDATE_LOCKED" });
+    expect((await draftOf(b, busy)).state).toBe("locked");
+    // An unknown ID, a malformed one, terms from the agent, another client, a forged proof.
+    await expect(flow(crypto.randomUUID())).rejects.toMatchObject({ code: "MANDATE_UNKNOWN" });
+    await expect(flow("not-an-id")).rejects.toMatchObject({ code: "MANDATE_UNKNOWN" });
+    const live = await createDraft(b);
+    const send = async (body: Record<string, string>, proofOf: string | null) => {
+      const url = `${ORIGIN}/api/auth/mandates/device`;
+      const r = await agentFetch(env)(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...(proofOf ? { dpop: proofOf } : {}) }, body: new URLSearchParams(body).toString() });
+      return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+    };
+    const url = `${ORIGIN}/api/auth/mandates/device`;
+    const k = await newKey();
+    const details = (e: object) => JSON.stringify([{ type: "stem_mandate", identifier: live, ...e }]);
+    expect((await send({ client_id: "stem-agent", authorization_details: details({ actions: ["delete"] }) }, await dpop(k, "POST", url))).body).toMatchObject({ error: "invalid_authorization_details", stem_code: "MANDATE_UNKNOWN" });
+    expect((await send({ client_id: "other", authorization_details: details({}) }, await dpop(k, "POST", url))).body).toMatchObject({ error: "invalid_client" });
+    expect((await send({ client_id: "stem-agent", authorization_details: details({}) }, null)).body).toMatchObject({ error: "invalid_dpop_proof" });
+    const forged = (await dpop(k, "POST", url)).replace(/\.[^.]+$/, ".AAAA");
+    expect((await send({ client_id: "stem-agent", authorization_details: details({}) }, forged)).body).toMatchObject({ error: "invalid_dpop_proof" });
+    expect((await send({ client_id: "stem-agent", authorization_details: details({}) }, await dpop(k, "POST", `${ORIGIN}/api/auth/oauth2/token`))).body).toMatchObject({ error: "invalid_dpop_proof" });
+    // A proof works once.
+    const once = await dpop(k, "POST", url);
+    expect((await send({ client_id: "stem-agent", authorization_details: details({}) }, once)).status).toBe(200);
+    expect((await send({ client_id: "stem-agent", authorization_details: details({}) }, once)).body).toMatchObject({ error: "invalid_dpop_proof" });
+    // None of the refused attempts used one of the mandate's flows.
+    expect((await draftOf(b, live)).flows_left).toBe(9);
+  });
+
+  it("checks the terms when the person writes them, and lists mandates no agent has yet", async () => {
+    const bad = await b.json("/api/auth/mandates/create", { name: "x", terms: { authorization_details: [{ ...ROOT_RIGHTS[0], actions: ["admin"] }], purpose: "x" } });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { code: string }).code).toBe("UNKNOWN_ACTION");
+    expect(((await (await b.json("/api/auth/mandates/create", { name: "", terms: { authorization_details: ROOT_RIGHTS, purpose: "x" } })).json()) as { code: string }).code).toBe("NAME_REQUIRED");
+    const id = await createDraft(b, {}, "Night run");
+    const list = (await (await b.fetch("/api/auth/mandates/list")).json()) as { id: string; kind: string; state: string; name: string; rights: { apps: string[] }[] }[];
+    expect(list.find((m) => m.id === id)).toMatchObject({ kind: "draft", state: "open", name: "Night run", rights: [{ apps: ["drop"] }] });
+    // Signed out: no.
+    expect((await new Browser(env).json("/api/auth/mandates/create", { name: "x", terms: {} })).status).toBe(401);
+  });
+
+  it("advertises the device endpoint and the grant in discovery", async () => {
+    const meta = (await (await b.fetch("/.well-known/oauth-authorization-server")).json()) as Record<string, unknown>;
+    expect(meta.device_authorization_endpoint).toBe(`${ORIGIN}/api/auth/mandates/device`);
+    expect(meta.authorization_details_types_supported).toEqual(["stem_mandate"]);
+    expect(meta.grant_types_supported).toContain(DEVICE_GRANT);
+  });
+
+  it("fails closed on a runtime without ML-DSA: the device request and the verifier refuse such keys", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-44", fetch: agentFetch(env), sleep: noSleep });
+    expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
+    const wallet = await ask.wait();
+    // Everything the agent signs is made first: the agent's own runtime may still have ML-DSA.
+    const deviceUrl = `${ORIGIN}/api/auth/mandates/device`;
+    const later = await createDraft(b);
+    const proofLater = await dpop(ask.key, "POST", deviceUrl);
+    const url = `${DROP}/api/upload`;
+    const h = await headers(wallet, "POST", url);
+    const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
+      (args[2] as { name?: string }).name === "ML-DSA-44" ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
+    const refused = await agentFetch(env)(deviceUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", dpop: proofLater },
+      body: new URLSearchParams({ client_id: "stem-agent", authorization_details: JSON.stringify([{ type: "stem_mandate", identifier: later }]) }).toString(),
+    });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe("invalid_dpop_proof");
+    await expect(verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_pop" });
+    // The proof of possession has its own list: an algorithm outside it is refused even when the key would verify it.
+    vi.restoreAllMocks();
+    const ed = await assignedMandate(env, b, pk);
+    const pop = await new SignJWT({ htm: "POST", htu: url, ath: b64u(createHash("sha256").update(ed.chain[0]).digest()) })
+      .setProtectedHeader({ alg: "Ed25519", typ: "mandate-pop+jwt" }).setIssuedAt().setJti(crypto.randomUUID()).sign(await importJWK(ed.key.priv, "Ed25519"));
+    await expect(verifyMandate(ed.chain, pop, { jwks, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_pop" });
+    expect(await verifyMandate(ed.chain, await proof(ed, "POST", url), { jwks, issuer: ORIGIN, method: "POST", url })).toMatchObject({ mandate: ed.id });
+  });
+
+  it("stops the person's mandates in their objects when the account is deleted", async () => {
+    const c = new Browser(env);
+    const u = await signIn(c, "leaving@example.com");
+    const cpk = new Passkey();
+    cpk.enrol(env, u.id);
+    const w = await assignedMandate(env, c, cpk);
+    await stopMandatesOf(env, u.id);
+    const objects = (env.MANDATE as unknown as { objects: Map<string, MandateState> }).objects;
+    expect(objects.get(w.id)!.status().status).toBe("revoked");
   });
 });

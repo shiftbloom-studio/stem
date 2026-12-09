@@ -86,6 +86,13 @@ export function passkeyTimedOut(err: Err, elapsedMs: number): boolean {
 
 export const PASSKEY_TIMEOUT_MESSAGE = "Your passkey didn't respond. Try again, or get a code by email.";
 
+/**
+ * Better Auth's code when a session is older than session.freshAge (SESSION_NOT_FRESH in @better-auth/core's error
+ * codes, answered with 403). Adding a passkey needs a fresh session. The code, not the status: a 403 also comes from the bot check.
+ */
+export const NOT_FRESH_CODE = "SESSION_NOT_FRESH";
+export const isNotFresh = (err: Err): boolean => err?.code === NOT_FRESH_CODE;
+
 /** sessionStorage key for the code step: this tab only, and nothing but what's in `Pending`. */
 export const PENDING_KEY = "stem_pending_code";
 export type Pending = { email: string; sentAt: number };

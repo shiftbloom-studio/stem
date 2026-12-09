@@ -1,7 +1,7 @@
 # Shared secrets
 
 Owners and admins of a stem-wide team can hand API tokens and other short secrets to people. The people
-see them on their account page under **Shared with you** and reveal each one with their passkey. It's
+see them on the **Secrets** page of their account (`/account/secrets`), under **Shared with you**, and reveal each one with their passkey. It's
 meant for the moment you'd otherwise paste a token into a chat or set up a password manager share for one
 person.
 
@@ -22,7 +22,7 @@ Keep a copy of `SECRETS_KEK` somewhere safe. Without it no stored secret can be 
 ## Sharing
 
 Who may share: anyone with the role `owner` or `admin` in at least one stem-wide team. They get a
-**Share a secret** form on their account page:
+**Share a secret** form on the same page:
 
 - **Name** and optional **note**, which recipients see before revealing.
 - **Secret**: up to 8192 characters. It's encrypted as soon as it arrives. Nobody can read it on stem

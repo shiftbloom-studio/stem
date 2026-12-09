@@ -4,10 +4,10 @@ import { createAuthClient } from "better-auth/client";
 import { emailOTPClient, organizationClient } from "better-auth/client/plugins";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
-import { approveMandate, loadAgents } from "./mandates";
+import { approveMandate } from "./mandates";
+import { agents } from "./agents";
 import { secrets } from "./secrets";
-import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
-import { browserOf } from "../ua";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
 import { operator } from "./operator";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
@@ -49,6 +49,20 @@ function fail(msg: string | null, focus?: HTMLElement | null) {
   e.textContent = msg || "";
   show(e, !!msg);
   if (msg && focus) focus.focus();
+  else if (msg) e.scrollIntoView({ block: "nearest" });
+}
+
+/**
+ * Adding a passkey was refused because the session is old: show why, with the button to the step-up sign-in
+ * (server-rendered, so the address is fixed), and move focus to it. Returns true when `err` was that refusal.
+ */
+function askToConfirm(err: ApiError): boolean {
+  if (!isNotFresh(err)) return false;
+  fail(null);
+  const box = $("confirm-needed");
+  show(box);
+  box?.focus();
+  return true;
 }
 
 /** Polite announcement for screen readers (status changes that aren't errors). */
@@ -178,8 +192,11 @@ function signIn() {
 
   async function maybeOfferPasskey() {
     show(nameForm, false);
+    // Sent here to confirm before adding a passkey: they just did, so offer the passkey now, whatever they chose before.
+    const adding = document.body.dataset.adding === "passkey";
     let skip = false;
     try { skip = localStorage.getItem(SKIP_PASSKEY) === "1"; } catch {}
+    if (passkeysSupported() && adding) { show(offer); $("add-passkey")?.focus(); return; }
     if (passkeysSupported() && !skip) {
       const list = await client.passkey.listUserPasskeys();
       if (!list.error && Array.isArray(list.data) && list.data.length === 0) { show(offer); return; }
@@ -425,8 +442,9 @@ function signIn() {
 
   const addBtn = $<HTMLButtonElement>("add-passkey");
   addBtn?.addEventListener("click", () => busy(addBtn, async () => {
-    fail(null);
+    fail(null); show($("confirm-needed"), false);
     const res = await client.passkey.addPasskey({ name: deviceName() });
+    if (askToConfirm(res?.error as ApiError)) return;
     if (res?.error && !/cancel|abort|NotAllowed/i.test(res.error.message || "")) { fail(explain(res.error as ApiError, "That didn't work. You can add a passkey later on your account page.")); return; }
     location.assign(target);
   }));
@@ -440,124 +458,109 @@ function deviceName(): string {
 }
 
 // ---------- account ----------
+// The dashboard's pages are rendered on the server (src/dashboard). This script adds what needs a script: the buttons
+// that change things (shipped hidden, shown here), passkeys, secrets, the live line on an agent's ID page, and the
+// shared upgrades of the operator pages (copy buttons, confirmation dialogs).
 const fmt = (d: string | Date) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtShort = (d: string | Date) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 function li(main: string, meta: string, action?: { label: string; run: () => void }) {
   const el = document.createElement("li");
-  const left = document.createElement("div");
-  const t = document.createElement("div"); t.textContent = main;
-  const m = document.createElement("div"); m.className = "meta"; m.textContent = meta;
+  const left = document.createElement("div"); left.className = "main";
+  const t = document.createElement("strong"); t.textContent = main;
+  const m = document.createElement("span"); m.className = "meta"; m.textContent = meta;
   left.append(t, m); el.append(left);
+  const acts = document.createElement("div"); acts.className = "acts"; el.append(acts);
   if (action) {
     const b = document.createElement("button");
-    b.className = "btn ghost sm"; b.type = "button"; b.textContent = action.label;
+    b.className = "ob quiet sm"; b.type = "button"; b.textContent = action.label;
     b.addEventListener("click", action.run);
-    el.append(b);
+    acts.append(b);
   }
   return el;
 }
-async function account() {
-  const s = await client.getSession();
-  if (!s.data) { location.assign("/sign-in?next=%2Faccount"); return; }
-  const { user, session } = s.data;
-  const hello = $("hello");
-  if (hello) { hello.textContent = user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"; const em = document.createElement("em"); em.textContent = "."; hello.append(em); }
-  const who = $("whoami"); if (who) who.textContent = `Signed in as ${user.email}.`;
-  const nameInput = $<HTMLInputElement>("name"); if (nameInput) nameInput.value = user.name || "";
 
+const RESULT_KEY = "stem_result";
+/** After a change: remember what to say, and reload, so the page shows the new state. The message appears after the reload. */
+function done(message: string) {
+  try { sessionStorage.setItem(RESULT_KEY, message); } catch {}
+  location.reload();
+}
+function showResult() {
+  let msg: string | null = null;
+  try { msg = sessionStorage.getItem(RESULT_KEY); sessionStorage.removeItem(RESULT_KEY); } catch {}
+  const el = $("result");
+  if (!msg || !el) return;
+  el.textContent = msg;
+  show(el);
+  announce(msg);
+}
+
+function account() {
+  operator();
+  // The tab bar on narrow screens scrolls sideways: bring the current area into view.
+  const here = document.querySelector<HTMLElement>(".op-nav [aria-current=page]");
+  const bar = here?.closest("ul");
+  if (here && bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = here.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
+  for (const t of document.querySelectorAll<HTMLTimeElement>("time[data-local]")) { const d = t.dateTime; if (d) t.textContent = t.dataset.local === "short" ? fmtShort(d) : fmt(d); }
+  for (const el of document.querySelectorAll<HTMLElement>("[data-act], [data-js]")) el.hidden = false;
+  showResult();
+
+  const nameInput = $<HTMLInputElement>("name");
   $<HTMLFormElement>("profile-form")?.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const btn = (ev.currentTarget as HTMLFormElement).querySelector<HTMLButtonElement>("button");
     void busy(btn, async () => {
       fail(null);
       const name = (nameInput?.value || "").trim().slice(0, 80);
-      if (!name) { fail("Tell us a name, even a short one."); return; }
+      if (!name) { fail("Tell us a name, even a short one.", nameInput); return; }
       const res = await client.updateUser({ name });
       if (res.error) { fail(explain(res.error as ApiError)); return; }
-      show($("profile-saved")); setTimeout(() => show($("profile-saved"), false), 2000);
+      show($("profile-saved")); announce("Saved."); setTimeout(() => show($("profile-saved"), false), 2000);
     });
   });
 
-  async function loadPasskeys() {
-    const ul = $("passkeys"); if (!ul) return;
-    ul.replaceChildren();
-    const res = await client.passkey.listUserPasskeys();
-    const list = (res.data || []) as { id: string; credentialID?: string; name?: string | null; createdAt: string | Date; backedUp?: boolean }[];
-    if (!list.length) { ul.append(li("No passkeys yet", "You sign in with a code by email.")); return; }
-    for (const pk of list)
-      ul.append(li(pk.name || "Passkey", `Added ${fmt(pk.createdAt)}${pk.backedUp ? " · synced" : ""}`, {
-        label: "Remove",
-        run: async () => {
-          if (!confirm(`Remove "${pk.name || "this passkey"}"? You can still sign in with a code by email.`)) return;
-          const r = await client.passkey.deletePasskey({ id: pk.id });
-          if (r.error) { fail(explain(r.error as ApiError)); return; }
-          if (pk.credentialID) await forgetCredential(pk.credentialID);
-          void loadPasskeys();
-        },
-      }));
-  }
   const addBtn = $<HTMLButtonElement>("add-passkey");
-  if (!passkeysSupported()) { if (addBtn) { addBtn.disabled = true; addBtn.title = "This browser doesn't support passkeys."; } }
+  if (!passkeysSupported() && addBtn) { addBtn.disabled = true; addBtn.title = "This browser doesn't support passkeys."; }
   addBtn?.addEventListener("click", () => busy(addBtn, async () => {
-    fail(null);
+    fail(null); show($("confirm-needed"), false);
     const res = await client.passkey.addPasskey({ name: deviceName() });
-    if (res?.error && !/cancel|abort|NotAllowed/i.test(res.error.message || "")) fail(explain(res.error as ApiError));
-    void loadPasskeys();
+    if (askToConfirm(res?.error as ApiError)) return;
+    if (res?.error) { if (!/cancel|abort|NotAllowed/i.test(res.error.message || "")) fail(explain(res.error as ApiError)); return; }
+    done("Passkey added.");
   }));
 
-  async function loadSessions() {
-    const ul = $("sessions"); if (!ul) return;
-    ul.replaceChildren();
-    const res = await client.$fetch<{ token: string; id: string; userAgent?: string | null; ipAddress?: string | null; createdAt: string }[]>("/stem/sessions", { method: "GET" });
-    if (res.error) { fail(explain(res.error as ApiError, "We couldn't load where you're signed in.")); return; }
-    if (!Array.isArray(res.data) || !res.data.length) { ul.append(li("This browser", `Since ${fmt(session.createdAt)}`)); return; }
-    for (const x of (res.data || []) as { token: string; id: string; userAgent?: string | null; ipAddress?: string | null; createdAt: string | Date }[]) {
-      const current = x.id === session.id;
-      ul.append(li(`${browserOf(x.userAgent)}${current ? " (this one)" : ""}`, `Since ${fmt(x.createdAt)}${x.ipAddress ? ` · ${x.ipAddress}` : ""}`, current ? undefined : {
-        label: "End",
-        run: async () => { const r = await client.revokeSession({ token: x.token }); if (r.error) fail(explain(r.error as ApiError)); else void loadSessions(); },
-      }));
-    }
-  }
-
-  async function loadOrgs() {
-    const ul = $("orgs"); if (!ul) return;
-    ul.replaceChildren();
-    const res = await client.$fetch<{ id: string; name: string; role: string; primary: boolean; stem_wide: boolean }[]>("/stem/teams", { method: "GET" });
-    if (res.error) { fail(explain(res.error as ApiError, "We couldn't load your teams.")); return; }
-    const list = res.data || [];
-    if (!list.length) { ul.append(li("No teams", "Apps add you to teams when someone invites you.")); return; }
-    for (const o of list) {
-      const meta = [o.primary ? "Primary" : "", o.role, o.stem_wide ? "all apps" : ""].filter(Boolean).join(" · ");
-      ul.append(li(o.name, meta, o.primary ? undefined : {
-        label: "Make primary",
-        run: async () => {
-          const r = await client.$fetch("/stem/teams/primary", { method: "POST", body: { organization_id: o.id } });
-          if (r.error) fail(explain(r.error as ApiError)); else await loadOrgs();
-        },
-      }));
-    }
-  }
-
-  async function loadApps() {
-    const ul = $("apps"); if (!ul) return;
-    ul.replaceChildren();
-    const res = await client.$fetch<{ client_id: string; name: string; last_used: string | null }[]>("/stem/apps", { method: "GET" });
-    const list = res.data || [];
-    if (!list.length) { ul.append(li("No apps", "Apps show up here once you sign in to them.")); return; }
-    for (const a of list)
-      ul.append(li(a.name, a.last_used ? `Last used ${fmt(a.last_used)}` : "Allowed", {
-        label: "Remove",
-        run: async () => {
-          if (!confirm(`Remove ${a.name}'s access? It can't use your account anymore until you sign in to it again.`)) return;
-          const r = await client.$fetch("/stem/apps/remove", { method: "POST", body: { client_id: a.client_id } });
-          if (r.error) fail(explain(r.error as ApiError)); else void loadApps();
-        },
-      }));
-  }
+  // The row buttons: each carries what it acts on in data-* attributes.
+  const acts: Record<string, (el: HTMLButtonElement) => Promise<void>> = {
+    "remove-passkey": async (el) => {
+      if (!confirm(`Remove "${el.dataset.name || "this passkey"}"? You can still sign in with a code by email.`)) return;
+      const r = await client.passkey.deletePasskey({ id: el.dataset.id || "" });
+      if (r.error) { fail(explain(r.error as ApiError)); return; }
+      if (el.dataset.credential) await forgetCredential(el.dataset.credential);
+      done("Passkey removed.");
+    },
+    "end-session": async (el) => {
+      const r = await client.revokeSession({ token: el.dataset.token || "" });
+      if (r.error) fail(explain(r.error as ApiError)); else done("Signed out of that device.");
+    },
+    "make-primary": async (el) => {
+      const r = await client.$fetch("/stem/teams/primary", { method: "POST", body: { organization_id: el.dataset.id } });
+      if (r.error) fail(explain(r.error as ApiError)); else done("Primary team changed.");
+    },
+    "remove-app": async (el) => {
+      if (!confirm(`Remove ${el.dataset.name || "this app"}'s access? It can't use your account anymore until you sign in to it again.`)) return;
+      const r = await client.$fetch("/stem/apps/remove", { method: "POST", body: { client_id: el.dataset.id } });
+      if (r.error) fail(explain(r.error as ApiError)); else done("Access removed.");
+    },
+  };
+  document.addEventListener("click", (ev) => {
+    const el = (ev.target as Element | null)?.closest<HTMLButtonElement>("button[data-act]");
+    const run = el && acts[el.dataset.act || ""];
+    if (el && run) { fail(null); void busy(el, () => run(el)); }
+  });
 
   $("revoke-others")?.addEventListener("click", async () => {
     const r = await client.revokeOtherSessions();
-    if (r.error) fail(explain(r.error as ApiError)); else void loadSessions();
+    if (r.error) fail(explain(r.error as ApiError)); else done("Signed out everywhere else.");
   });
   $("sign-out")?.addEventListener("click", async () => { await client.signOut(); location.assign("/"); });
   $("delete-account")?.addEventListener("click", async () => {
@@ -569,7 +572,8 @@ async function account() {
     location.assign("/");
   });
 
-  await Promise.all([loadPasskeys(), loadSessions(), loadOrgs(), loadApps(), loadAgents(mandateHelpers), secrets(mandateHelpers)]);
+  void secrets(mandateHelpers);
+  agents(mandateHelpers);
 }
 
 // ---------- consent ----------

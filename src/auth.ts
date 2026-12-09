@@ -14,7 +14,8 @@ import { sendMail, codeMail, inviteMail } from "./email";
 import { teamClaims, type ClaimsAdapter } from "./claims";
 import { timingSafeEqual } from "./util";
 import { authStrength, strengthClaims } from "./strength";
-import { mandates } from "./mandates/plugin";
+import { exportMandates, mandates, mandatesEnabled, stopMandatesOf } from "./mandates/plugin";
+import { mandateExtension } from "./mandates/device-grant";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
@@ -117,7 +118,8 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
     emailAndPassword: { enabled: false },
     emailVerification: { autoSignInAfterVerification: true },
     user: {
-      deleteUser: { enabled: true },
+      // Before the rows go (they cascade), every active mandate of the person is stopped in its object.
+      deleteUser: { enabled: true, beforeDelete: (user) => stopMandatesOf(env, user.id) },
       changeEmail: { enabled: false },
     },
     session: {
@@ -186,7 +188,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET!, endpoints: ["/email-otp/send-verification-otp"], allowedHostnames: [url.hostname] })]
         : []),
       emailLimits(),
-      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
+      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
       mandates(env),
       coarseSessions(env),
@@ -267,6 +269,8 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
               idToken: async ({ sessionId }) => ({ ...(await strengthClaims((await adapter()) as never, sessionId)) }),
             },
           },
+          // Agents ask for a mandate the person wrote over the device authorization grant (src/mandates/device-grant.ts).
+          ...(mandatesEnabled(env) ? [mandateExtension(env)] : []),
         ],
         async customAccessTokenClaims({ user, scopes, metadata }) {
           if (!user) return {};

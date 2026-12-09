@@ -10,16 +10,16 @@ import { ensureSigningKeys, SigningUnavailable } from "./signing";
 import { apiRoutes } from "./api";
 import { handleFonts } from "./assets";
 import { faviconSvg } from "./bloom";
-import { robotsTxt, parseLegal, safeNext } from "./util";
-import { landingPage, signInPage, accountPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
+import { robotsTxt, parseLegal, safeNext, stepUpReason } from "./util";
+import { landingPage, signInPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
 import { wantsStepUp } from "./strength";
 import { legalPage, LEGAL_PATHS } from "./ui/legal";
-import { cleanup, cleanupOperator } from "./cleanup";
+import { cleanup, cleanupMandates, cleanupOperator } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
 import { MandateGatewayBase, authorize } from "./mandates/authorize";
-import { approvePage, answeredPage } from "./mandates/page";
-import { mandateApps, mandatesEnabled, type RequestRow, type RequestTerms } from "./mandates/plugin";
+import { approvePage, answeredPage, codeEntryPage } from "./mandates/page";
+import { askingOf, mandateApps, mandatesEnabled, type DraftRow, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
 import { cleanupPasses } from "./passes/issuer";
 import { cleanupSecrets, hasOpenSecrets } from "./secrets/plugin";
@@ -28,7 +28,8 @@ import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
 import { operatorRoutes } from "./operator/routes";
-import { isOperatorUser } from "./operator/gate";
+import { accountRoutes } from "./dashboard/routes";
+import { uiOf } from "./dashboard/ui";
 import { audit } from "./operator/audit";
 import { writeDailyStats } from "./operator/stats";
 
@@ -57,13 +58,7 @@ const SIGN_IN_PATHS = /^\/api\/auth\/(email-otp\/|sign-in\/|passkey\/(generate-a
 type App = { Bindings: Env };
 const app = new Hono<App>();
 
-const ui = (env: Env): Ui => ({
-  legal: !!parseLegal(env.LEGAL),
-  turnstileSiteKey: env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY : null,
-  origin: new URL(env.STEM_URL).origin,
-  mandates: mandatesEnabled(env),
-  secrets: secretsEnabled(env),
-});
+const ui = uiOf;
 
 // Shown when the deployment is misconfigured and after unhandled errors. Needs nothing from env: with a broken
 // STEM_URL even the normal pages can't be built.
@@ -205,7 +200,10 @@ app.get("/sign-in", async (c) => {
     if (s) {
       const ctx = await createAuth(c.env, c.executionCtx as never).$context;
       const pk = await ctx.adapter.findOne<{ id: string }>({ model: "passkey", where: [{ field: "userId", value: s.user.id }] });
-      if (pk) stepUp = { email: s.user.email };
+      // Adding a passkey needs a recent sign-in. That page is for everyone, also without a passkey (or with one
+      // that can't be used right now): the email code is always on it.
+      if (stepUpReason(url.searchParams) === "add-passkey") stepUp = { email: s.user.email, reason: "add-passkey", passkey: !!pk };
+      else if (pk) stepUp = { email: s.user.email };
     }
   }
   const res = html(signInPage(ui(c.env), clientName, stepUp));
@@ -213,11 +211,8 @@ app.get("/sign-in", async (c) => {
   return res;
 });
 
-app.get("/account", async (c) => {
-  const s = await session(c.env, c.req.raw, c.executionCtx as never);
-  if (!s) return c.redirect("/sign-in?next=%2Faccount", 302);
-  return html(accountPage(ui(c.env), { operator: isOperatorUser(c.env, s.user) }));
-});
+// The account dashboard: Overview, Security, Teams, Secrets, Apps, Agents, Your data (src/dashboard/routes.ts).
+app.route("/account", accountRoutes());
 
 // The operator dashboard: behind its own gate (src/operator/gate.ts), 404 unless OPERATORS is set.
 app.route("/operator", operatorRoutes());
@@ -284,6 +279,32 @@ app.get("/mandates/approve", async (c) => {
 
 app.get("/mandates/done", (c) => html(answeredPage(ui(c.env))));
 
+/** The confirmation page of the device flow (docs/mandates.md): who asks, next to the person's own terms. Only the
+ * mandate's owner sees it; everyone else, and every code that is unknown, answered or expired, gets the same 404. */
+app.get("/mandates/confirm", async (c) => {
+  const url = new URL(c.req.url);
+  if (!mandatesEnabled(c.env)) return html(messagePage(ui(c.env), "Not here", "This page doesn't exist."), 404);
+  const s = await session(c.env, c.req.raw, c.executionCtx as never);
+  if (!s) return c.redirect(`/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`, 302);
+  const ctx = await createAuth(c.env, c.executionCtx as never).$context;
+  const raw = (url.searchParams.get("user_code") || "").toUpperCase().replace(/[^A-Z]/g, "");
+  const id = url.searchParams.get("request") || "";
+  const noStore = (res: Response) => { res.headers.set("referrer-policy", "no-referrer"); res.headers.set("cache-control", "no-store"); return res; };
+  if (!raw && !id) return noStore(html(codeEntryPage(ui(c.env))));
+  const code = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : "";
+  const rows = /^[0-9a-f-]{36}$/i.test(id)
+    ? await ctx.adapter.findMany<RequestRow>({ model: "mandateRequest", where: [{ field: "id", value: id }], limit: 1 })
+    : code ? await ctx.adapter.findMany<RequestRow>({ model: "mandateRequest", where: [{ field: "userCode", value: code }], limit: 10 }) : [];
+  const now = Date.now();
+  const row = rows.find((r) => r.draftId && r.status === "pending" && r.userId === s.user.id && new Date(r.expiresAt).getTime() > now);
+  const draft = row ? await ctx.adapter.findOne<DraftRow>({ model: "mandateDraft", where: [{ field: "id", value: row.draftId! }] }) : null;
+  const open = !!(row && draft && draft.userId === s.user.id && draft.status === "open" && new Date(draft.assignBy).getTime() > now);
+  const pk = await ctx.adapter.findOne<{ id: string }>({ model: "passkey", where: [{ field: "userId", value: s.user.id }] });
+  if (!open) return noStore(html(approvePage(ui(c.env), null, mandateApps(c.env), !!pk), 404));
+  const a = askingOf(row!);
+  return noStore(html(approvePage(ui(c.env), { id: row!.id, userCode: row!.userCode, terms: JSON.parse(row!.terms) as RequestTerms, expiresAt: row!.expiresAt }, mandateApps(c.env), !!pk, { name: draft!.name, words: a.words, thumbprint: a.thumbprint, alg: a.alg, at: new Date(a.at), country: a.country })));
+});
+
 /** For apps that can't reach stem through a service binding. Same answer as MandateGateway.authorize. */
 app.post("/api/mandates/authorize", async (c) => {
   if (c.env.API_RL) {
@@ -314,7 +335,7 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
       const db = (await createAuth(env, ctx).$context).adapter;
       // Daily totals first: they count rows the cleanup deletes.
       await writeDailyStats(env).catch((e) => console.error("[stem] daily stats failed", e));
-      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)), ...(await cleanupOperator(env)) };
+      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)), ...(await cleanupOperator(env)), ...(await cleanupMandates(env, db as never)) };
       console.log("[stem] cleanup", JSON.stringify(counts));
       const done = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
       await audit({ env, req: { header: () => undefined } }, { actor: "cron", action: "cleanup.run", targetType: "system", targetId: "-", summary: `Cleanup: ${done.join(", ") || "nothing to delete"}`, detail: counts });

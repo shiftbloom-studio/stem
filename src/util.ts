@@ -15,6 +15,17 @@ export function safeNext(raw: string | null | undefined, fallback = "/account"):
   return raw;
 }
 
+/**
+ * The step-up sign-in (prompt=login, see wantsStepUp in src/strength.ts) for a person whose session is too old to add a
+ * passkey. It comes back to the Security page of the account. `why` only picks the wording of that page.
+ */
+export const CONFIRM_TO_ADD_PASSKEY = "/sign-in?prompt=login&why=add-passkey&next=%2Faccount%2Fsecurity";
+
+/** The reason for a step-up that the sign-in page may name. Only values listed here count; anything else is ignored. */
+export function stepUpReason(query: URLSearchParams): "add-passkey" | null {
+  return query.get("why") === "add-passkey" ? "add-passkey" : null;
+}
+
 const AI_TRAINING_BOTS = ["GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Google-Extended", "Applebot-Extended", "Bytespider", "Amazonbot", "meta-externalagent", "cohere-ai", "MistralAI-Training", "Diffbot"];
 
 /** Only the start page is for search engines. AI training is not allowed anywhere. */

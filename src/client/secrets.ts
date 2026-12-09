@@ -108,9 +108,9 @@ export async function loadSharing(h: Helpers) {
       },
     } : undefined);
     const more = document.createElement("button");
-    more.className = "btn ghost sm"; more.type = "button"; more.textContent = "Trail";
+    more.className = "ob quiet sm"; more.type = "button"; more.textContent = "Trail";
     more.addEventListener("click", () => void showTrail(h, s.id));
-    row.append(more);
+    (row.querySelector(".acts") || row).append(more);
     ul.append(row);
   }
 }
