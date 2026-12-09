@@ -34,7 +34,22 @@ export async function sendMail(env: Env, mail: Mail): Promise<void> {
   }
   // Anywhere else, codes never go to the logs: a deployment without email fails loudly instead.
   if (!env.EMAIL || !env.EMAIL_FROM) throw new Error("email is not configured: set the EMAIL binding and EMAIL_FROM");
-  await env.EMAIL.send({ from: parseFrom(env.EMAIL_FROM), to: mail.to, subject: mail.subject, text: mail.text, html: mail.html });
+  await withTimeout(env.EMAIL.send({ from: parseFrom(env.EMAIL_FROM), to: mail.to, subject: mail.subject, text: mail.text, html: mail.html }), MAIL_TIMEOUT_MS);
+}
+
+/** The send binding can't be aborted, so a stuck send is abandoned: callers run it in waitUntil and must not hang on it. */
+export const MAIL_TIMEOUT_MS = 10_000;
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  p.catch(() => {}); // a send that fails after we gave up is not an unhandled rejection
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Only the event name: no address, no subject.
+      console.error("[mail] mail.timeout");
+      reject(new Error("mail.timeout"));
+    }, ms);
+  });
+  try { return await Promise.race([p, late]); } finally { clearTimeout(timer); }
 }
 
 const IGNORE = "stem is the sign-in for shiftbloom studio apps. If you didn't ask for this email, you can ignore it.";

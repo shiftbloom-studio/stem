@@ -6,7 +6,9 @@
   "name": "stem",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // webcrypto_modern_algorithms: ML-DSA in WebCrypto. Better Auth signs and verifies ML-DSA-65 tokens with it
+  // (SIGNING_ALG). Harmless for EdDSA tokens. Without it, ML-DSA signing and key generation fail.
+  "compatibility_flags": ["nodejs_compat", "webcrypto_modern_algorithms"],
   "observability": { "enabled": true, "issues": { "enabled": true } },
 
   // Serve on your own (sub)domain. The zone must be on the same Cloudflare account.
@@ -35,7 +37,10 @@
     // "true" emails people whenever a passkey is added to their account. Empty turns it off.
     "NOTIFY_NEW_PASSKEY": "<NOTIFY_NEW_PASSKEY?>",
     // Operator dashboard (/operator): email addresses of the people who may open it, comma separated. Empty turns it off.
-    "OPERATORS": "<OPERATORS?>"
+    "OPERATORS": "<OPERATORS?>",
+    // Token signature algorithm: empty or "EdDSA", or "ML-DSA-65". Comma separated: the first signs, the others are
+    // published in the JWKS too (docs/signing.md). Needs the webcrypto_modern_algorithms flag above for ML-DSA.
+    "SIGNING_ALG": "<SIGNING_ALG?>"
     // Optional: operator details for /imprint, /impressum, /privacy and /datenschutz (hidden when unset).
     // Set it in the dashboard or your deploy pipeline rather than committing it.
     // "LEGAL": "{\"name\":\"Jane Doe\",\"street\":\"Example St 1\",\"city\":\"12345 Town\",\"country\":{\"en\":\"Germany\",\"de\":\"Deutschland\"},\"email\":\"jane@example.com\",\"authority\":\"Your data protection authority, address\"}"

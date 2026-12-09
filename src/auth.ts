@@ -19,6 +19,7 @@ import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sea
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
 import { operatorActions, audit } from "./operator/audit";
+import { jwksOptions } from "./signing";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
 export const SCOPES: string[] = ["openid", "profile", "email", "offline_access", "orgs"];
@@ -88,7 +89,13 @@ export const USER_ORG_PATHS = new Set([
 /** `orgs`, plus `primary_org` when the person's primary team is one the app sees. */
 const teamsClaim = (t: { orgs: Record<string, string>; primary: string | null }) => (t.primary ? { orgs: t.orgs, primary_org: t.primary } : { orgs: t.orgs });
 
-export function createAuth(env: Env, exec?: Exec) {
+/**
+ * `opts.dashboard` is set only by the operator dashboard's own code (src/operator/routes.ts): its pages write a more
+ * specific audit row themselves, so the automatic one for client changes stays out. It is an argument of this
+ * function, not something a request can carry, so a caller with the operator token can't use it to skip the audit.
+ */
+export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } = {}) {
+  const dashboard = opts.dashboard === true;
   const url = new URL(env.STEM_URL);
   const { ac, roles } = accessControl(env.ORG_ROLES);
   const turnstile = env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET;
@@ -148,7 +155,7 @@ export function createAuth(env: Env, exec?: Exec) {
       // Client changes the operator API makes (the synthetic session below) are audited once they went through.
       after: createAuthMiddleware(async (ctx) => {
         const action = OPERATOR_AUDITED[ctx.path];
-        if (!action || !isOperator(env, ctx.headers) || ctx.context.returned instanceof Error) return;
+        if (!action || dashboard || !isOperator(env, ctx.headers) || ctx.context.returned instanceof Error) return;
         const id = String((ctx.body as { client_id?: unknown } | undefined)?.client_id ?? "-");
         const update = (ctx.body as { update?: Record<string, unknown> } | undefined)?.update;
         await audit({ env, req: { header: (n) => ctx.headers?.get(n) ?? undefined } }, { actor: "token", action, targetType: "client", targetId: id, summary: action === "client.update" ? "Updated client" : "Rotated client secret", detail: update ? { fields: Object.keys(update) } : undefined });
@@ -226,8 +233,8 @@ export function createAuth(env: Env, exec?: Exec) {
         },
       }),
       jwt({
-        // New signing key every 90 days; old keys stay in the JWKS for 30 more days, longer than any signed token lives.
-        jwks: { keyPairConfig: { alg: "EdDSA", crv: "Ed25519" }, rotationInterval: 60 * 60 * 24 * 90, gracePeriod: 60 * 60 * 24 * 30 },
+        // Signing algorithm from SIGNING_ALG (src/signing.ts); new key every 90 days, old keys stay in the JWKS 30 days more.
+        jwks: jwksOptions(env),
         jwt: { issuer: url.origin, expirationTime: "10m" },
         disableSettingJwtHeader: true,
       }),

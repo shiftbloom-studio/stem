@@ -50,6 +50,9 @@ export interface Env extends PostHogEnv {
   SECRETS_KEK?: string;
   /** The previous SECRETS_KEK while rotating. Secrets still wrapped with it are rewrapped on their next reveal. */
   SECRETS_KEK_PREVIOUS?: string;
+  /** Token signature algorithm: empty or "EdDSA", or "ML-DSA-65". A comma list ("EdDSA,ML-DSA-65") signs with the
+   * first and publishes the others in the JWKS too. ML-DSA needs the webcrypto_modern_algorithms flag. See src/signing.ts. */
+  SIGNING_ALG?: string;
   /** "true" logs sign-in codes to the console instead of sending them. Only honored when STEM_URL is localhost. */
   DEV_LOG_EMAIL?: string;
   /** Operator dashboard (/operator): email addresses, comma separated, of the people who may open it. Unset means off (404). */

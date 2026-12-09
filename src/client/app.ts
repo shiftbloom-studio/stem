@@ -6,6 +6,9 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { browserOf } from "../ua";
+import { operator } from "./operator";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -39,30 +42,69 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const show = (el: HTMLElement | null, on = true) => el && (el.hidden = !on);
 const SKIP_PASSKEY = "stem_skip_passkey";
 
-function fail(msg: string | null) {
+/** Shows or clears the error. With `focus`, the cursor moves to the field to fix. */
+function fail(msg: string | null, focus?: HTMLElement | null) {
   const e = $("error");
   if (!e) return;
   e.textContent = msg || "";
   show(e, !!msg);
+  if (msg && focus) focus.focus();
+}
+
+/** Polite announcement for screen readers (status changes that aren't errors). */
+function announce(msg: string) {
+  const l = $("live");
+  if (!l) return;
+  // Clear first, so the same sentence twice in a row is read twice.
+  l.textContent = "";
+  setTimeout(() => { l.textContent = msg; }, 50);
 }
 
 type ApiError = { code?: string; message?: string; status?: number } | null | undefined;
 function explain(err: ApiError, fallback = "Something went wrong. Try again."): string {
   if (!err) return fallback;
-  if (err.status === 429) return "Too many attempts. Wait a minute, then try again.";
   const code = err.code || "";
+  // The per-address limiter words its own refusals, and they say what to do: show them as they are.
+  if ((code === "EMAIL_RATE_LIMITED" || code === "EMAIL_DAILY_LIMIT") && err.message) return err.message;
+  if (err.status === 429) return "Too many attempts. Wait a minute, then try again.";
   // stem's own 403s carry a code. One without a code is Cloudflare's bot check answering a fetch with a
   // challenge page the browser can't show. A page load can pass that check, so reloading fixes it.
   if (err.status === 403 && !code) return "Our bot check stopped this request. Reload the page, then try again.";
   if (/INVALID_OTP|OTP_EXPIRED|TOO_MANY_ATTEMPTS/.test(code)) return code === "OTP_EXPIRED" ? "That code has expired. Ask for a new one." : code === "TOO_MANY_ATTEMPTS" ? "Too many wrong codes. Ask for a new one." : "That code isn't right. Check it and try again.";
   if (/CAPTCHA/i.test(code) || /captcha/i.test(err.message || "")) return "We couldn't confirm you're a person. Try the check again.";
   if (/SESSION|FRESH/i.test(code)) return "For your safety, sign in again first, then try once more.";
-  return err.message || fallback;
+  return messageForCode(code) || err.message || fallback;
 }
 
+const inFlight = new WeakSet<HTMLButtonElement>();
+/**
+ * Runs `fn` while the button shows it is working: disabled, aria-busy, and the label from data-busy.
+ * A second call while one is running does nothing. Everything is put back when `fn` ends, also on errors.
+ */
 async function busy<T>(btn: HTMLButtonElement | null, fn: () => Promise<T>): Promise<T | undefined> {
-  if (btn) btn.disabled = true;
-  try { return await fn(); } finally { if (btn) btn.disabled = false; }
+  if (btn && inFlight.has(btn)) return;
+  const label = btn?.dataset.busy;
+  const before = btn?.textContent ?? "";
+  if (btn) {
+    inFlight.add(btn);
+    // A button marked data-keep-focus stays reachable by keyboard and screen reader while it works
+    // (aria-disabled instead of disabled), so a prompt it opens can be reached from it.
+    if (btn.hasAttribute("data-keep-focus")) btn.setAttribute("aria-disabled", "true"); else btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    if (label) btn.textContent = label;
+  }
+  try {
+    return await fn();
+  } finally {
+    if (btn) {
+      inFlight.delete(btn);
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      if (label) btn.textContent = before;
+      // A disabled button drops focus. Give it back unless the page already moved it somewhere.
+      if (document.activeElement === document.body && btn.offsetParent !== null) btn.focus();
+    }
+  }
 }
 
 const passkeysSupported = () => typeof window.PublicKeyCredential === "function";
@@ -123,6 +165,9 @@ function signIn() {
   let target = "/account";
 
   async function afterSignIn(data: unknown) {
+    forgetCode();
+    // The countdown and its announcements belong to the code step only.
+    stopWait(); announce("");
     target = destination(data);
     const s = await client.getSession();
     const user = s.data?.user;
@@ -143,7 +188,7 @@ function signIn() {
   }
 
   /** Handles the result of a passkey sign-in, from the button or from autofill. True when signed in. */
-  async function afterPasskey(res: PasskeySignIn): Promise<boolean> {
+  async function afterPasskey(res: PasskeySignIn, startedAt?: number): Promise<boolean> {
     const wa = res.webauthn;
     if (res.error) {
       if (res.error.code === "PASSKEY_NOT_FOUND") {
@@ -153,9 +198,12 @@ function signIn() {
         return false;
       }
       const cancelled = res.error.status === 400 && /cancel|abort|NotAllowed/i.test(res.error.message || "");
+      // Left alone until the browser gave up: that looks like nothing happened, so say it.
+      if (cancelled && startedAt && passkeyTimedOut(res.error, Date.now() - startedAt)) { fail(PASSKEY_TIMEOUT_MESSAGE); return false; }
       if (!cancelled) fail(explain(res.error as ApiError, "That didn't work. Try again, or get a code by email."));
       return false;
     }
+    forgetCode();
     target = destination(res.data);
     // Keep the email address and name in the password manager current, also for passkeys made
     // before the email was their user name. Our user handles are per passkey, so this only touches this one.
@@ -190,11 +238,119 @@ function signIn() {
   if (passkeysSupported() && pkBtn?.dataset.stepUp !== undefined) pkBtn.focus();
   pkBtn?.addEventListener("click", () => busy(pkBtn, async () => {
     fail(null);
+    const startedAt = Date.now();
     const res = (await client.signIn.passkey({ returnWebAuthnResponse: true })) as unknown as PasskeySignIn;
     // Starting this ceremony cancelled the autofill one; offer autofill again if this didn't sign in.
-    if (!(await afterPasskey(res))) void passkeyAutofill();
+    if (!(await afterPasskey(res, startedAt))) void passkeyAutofill();
   }));
   void passkeyAutofill();
+
+  // The page has at most one widget. On the code step it can sit next to the resend control, so a person
+  // can see it when Cloudflare wants a tick. Rendering is explicit there: the node is emptied (remove),
+  // moved, then rendered again. Never two widgets with the same sitekey.
+  type Turnstile = { render: (el: HTMLElement, o: Record<string, unknown>) => string; remove: (el: HTMLElement) => void; reset: () => void };
+  const ts = () => (window as unknown as { turnstile?: Turnstile }).turnstile;
+  const widget = () => document.querySelector<HTMLElement>(".cf-turnstile");
+  const hasCaptcha = () => !!widget();
+  const captchaToken = () => (document.querySelector<HTMLInputElement>("[name=cf-turnstile-response]")?.value || "").trim();
+  const home = (() => { const w = widget(); return w?.parentNode ? { parent: w.parentNode, before: w.nextSibling } : null; })();
+  const widgetAtResend = () => !!$("resend-check")?.contains(widget());
+  function placeWidget(atResend: boolean, appearance: "always" | "interaction-only") {
+    const w = widget(), t = ts(), spot = $("resend-check");
+    if (!w || !t || !spot || !home) return false;
+    try { t.remove(w); } catch {}
+    if (atResend) spot.appendChild(w); else home.parent.insertBefore(w, home.before);
+    try { t.render(w, { sitekey: w.dataset.sitekey, action: w.dataset.action, theme: "light", size: "flexible", appearance }); } catch { return false; }
+    return true;
+  }
+  const moveWidgetToResend = () => widgetAtResend() || placeWidget(true, "interaction-only");
+  const putWidgetBack = () => { if (widgetAtResend()) placeWidget(false, "always"); };
+  async function requestCode(captcha: string) {
+    const res = await client.emailOtp.sendVerificationOtp({ email, type: "sign-in" }, captcha ? { headers: { "x-captcha-response": captcha } } : undefined);
+    // A token works once. Get the next one ready, for a resend.
+    ts()?.reset();
+    return res;
+  }
+
+  // ----- send a new code -----
+  // The server lets one address have a code every SEND_INTERVAL_MS (sent down in data-resend-ms) and a few per
+  // day. The button only turns on when that wait is over, and shows the limiter's words when it still says no.
+  const resendBtn = $<HTMLButtonElement>("resend");
+  const resendMs = Number(codeForm?.dataset.resendMs) || DEFAULT_RESEND_MS;
+  let resendAt = 0, waiting = false, spent = false, ticker: ReturnType<typeof setInterval> | undefined;
+  function paintResend() {
+    if (!resendBtn || resendBtn.hasAttribute("aria-busy")) return; // busy() owns the label meanwhile
+    // Write only what changed: a rewrite every tick makes screen readers re-read the control.
+    const set = (text: string, disabled: boolean) => {
+      if (resendBtn.textContent !== text) resendBtn.textContent = text;
+      if (resendBtn.getAttribute("aria-disabled") !== String(disabled)) resendBtn.setAttribute("aria-disabled", String(disabled));
+    };
+    if (spent) { set("No more codes today", true); return; }
+    const left = remainingMs(resendAt, Date.now());
+    set(resendLabel(left), left > 0);
+    if (left === 0 && waiting) { waiting = false; clearInterval(ticker); announce("You can ask for a new code now."); }
+  }
+  /** Starts the countdown from `from` (when the last code went out). Quiet when restoring after a reload. */
+  function startWait(from = Date.now(), quiet = false) {
+    resendAt = nextSendAt(from, resendMs);
+    clearInterval(ticker);
+    waiting = remainingMs(resendAt, Date.now()) > 0;
+    if (waiting) ticker = setInterval(paintResend, 250);
+    paintResend();
+    if (!quiet) announce(resendAnnouncement(resendMs));
+  }
+  function stopWait() { clearInterval(ticker); waiting = false; spent = false; resendAt = 0; }
+
+  // ----- keep the code step across a reload (this tab only) -----
+  const codeMs = Number(codeForm?.dataset.codeMs) || 600_000;
+  const rememberCode = (sentAt: number) => { try { sessionStorage.setItem(PENDING_KEY, encodePending({ email, sentAt })); } catch {} };
+  const forgetCode = () => { try { sessionStorage.removeItem(PENDING_KEY); } catch {} };
+
+  resendBtn?.addEventListener("click", () => {
+    if (resendBtn.hasAttribute("aria-busy")) return;
+    if (resendBtn.getAttribute("aria-disabled") === "true") {
+      announce(spent ? "No more codes today. Try again tomorrow." : `Not yet. You can ask again in ${formatCountdown(remainingMs(resendAt, Date.now()))}.`);
+      return;
+    }
+    const otp = $<HTMLInputElement>("otp");
+    void busy(resendBtn, async () => {
+      fail(null);
+      // Every send needs a fresh token. Without one, bring the widget into view and send once it has solved.
+      const waitStart = Date.now();
+      let captcha = "", prompted = false;
+      for (;;) {
+        captcha = captchaToken();
+        const step = resendCaptchaStep({ hasWidget: hasCaptcha(), token: captcha, shown: widgetAtResend(), waitedMs: Date.now() - waitStart });
+        if (step === "send") break;
+        if (step === "give-up") { fail(CAPTCHA_FAILED_MESSAGE, otp); return; }
+        if (step === "show" && !moveWidgetToResend()) { fail(CAPTCHA_FAILED_MESSAGE, otp); return; }
+        if (!prompted) {
+          prompted = true;
+          resendBtn.textContent = "Waiting for the check…";
+          announce(CAPTCHA_NEEDED_MESSAGE);
+          // The button stays focusable (see busy), but the next stop for the keyboard is the widget.
+          $("resend-check")?.focus();
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      const res = await requestCode(captcha);
+      // Whatever the answer, the widget has done its job: tuck it away until the next resend needs it.
+      putWidgetBack();
+      if (res.error) {
+        const f = sendFailure(res.error as ApiError);
+        fail(f.message, otp);
+        if (f.retry === "tomorrow") spent = true;
+        // The server counts from its own clock: after any refusal for waiting, wait the interval again.
+        else if (res.error.status === 429) startWait();
+        return;
+      }
+      if (otp) otp.value = "";
+      otp?.focus();
+      rememberCode(Date.now());
+      startWait();
+      announce(`A new code is on its way to ${email}.`);
+    }).then(paintResend);
+  });
 
   $<HTMLFormElement>("email-form")?.addEventListener("submit", (ev) => {
     ev.preventDefault();
@@ -202,16 +358,18 @@ function signIn() {
     const btn = form.querySelector<HTMLButtonElement>("button[type=submit]");
     void busy(btn, async () => {
       fail(null);
-      email = ($<HTMLInputElement>("email")?.value || "").trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fail("That doesn't look like an email address."); return; }
-      const captcha = (form.querySelector<HTMLInputElement>("[name=cf-turnstile-response]")?.value || "").trim();
-      if (form.querySelector(".cf-turnstile") && !captcha) { fail("Wait a moment for the check to finish, then try again."); return; }
-      const res = await client.emailOtp.sendVerificationOtp({ email, type: "sign-in" }, captcha ? { headers: { "x-captcha-response": captcha } } : undefined);
-      const w = window as unknown as { turnstile?: { reset: () => void } };
-      w.turnstile?.reset();
-      if (res.error) { fail(explain(res.error as ApiError)); return; }
+      const emailInput = $<HTMLInputElement>("email");
+      email = (emailInput?.value || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fail("That doesn't look like an email address. Check it for typos.", emailInput); return; }
+      const captcha = captchaToken();
+      if (hasCaptcha() && !captcha) { fail("Wait a moment for the check to finish, then try again."); return; }
+      const res = await requestCode(captcha);
+      if (res.error) { fail(explain(res.error as ApiError), emailInput); return; }
       const sent = $("sent-to"); if (sent) sent.textContent = email;
       show(startStep, false); show(codeForm); $<HTMLInputElement>("otp")?.focus();
+      announce(`We sent a code to ${email}.`);
+      rememberCode(Date.now());
+      startWait();
     });
   });
 
@@ -220,10 +378,15 @@ function signIn() {
     const btn = codeForm.querySelector<HTMLButtonElement>("button[type=submit]");
     void busy(btn, async () => {
       fail(null);
-      const otp = ($<HTMLInputElement>("otp")?.value || "").replace(/\D/g, "");
-      if (otp.length !== 6) { fail("The code has six digits."); return; }
+      const otpInput = $<HTMLInputElement>("otp");
+      const otp = (otpInput?.value || "").replace(/\D/g, "");
+      if (otp.length !== 6) { fail("The code has six digits.", otpInput); return; }
       const res = await client.signIn.emailOtp({ email, otp });
-      if (res.error) { fail(explain(res.error as ApiError)); return; }
+      if (res.error) {
+        // A code that ran out can't be brought back after a reload either.
+        if (/OTP_EXPIRED/.test(res.error.code || "")) forgetCode();
+        fail(explain(res.error as ApiError), otpInput); otpInput?.select(); return;
+      }
       await afterSignIn(res.data);
     });
   });
@@ -233,7 +396,19 @@ function signIn() {
     if (i.value.length === 6) codeForm?.requestSubmit();
   });
 
-  $("restart")?.addEventListener("click", () => { fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
+  $("restart")?.addEventListener("click", () => { stopWait(); forgetCode(); putWidgetBack(); announce(""); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
+
+  // Reloaded on the code step: the person still holds a code, so bring that step back with its countdown.
+  let saved: string | null = null;
+  try { saved = sessionStorage.getItem(PENDING_KEY); } catch {}
+  const back = codeForm ? restorePending(saved, Date.now(), codeMs) : null;
+  if (back) {
+    email = back.email;
+    const sent = $("sent-to"); if (sent) sent.textContent = email;
+    show(startStep, false); show(codeForm); $<HTMLInputElement>("otp")?.focus();
+    startWait(back.sentAt, true);
+    announce(`Your code was sent to ${email}. Enter it below.`);
+  } else if (saved) forgetCode();
 
   nameForm?.addEventListener("submit", (ev) => {
     ev.preventDefault();
@@ -241,9 +416,9 @@ function signIn() {
     void busy(btn, async () => {
       fail(null);
       const name = ($<HTMLInputElement>("name")?.value || "").trim();
-      if (name.length < 1) { fail("Tell us a name, even a short one."); return; }
+      if (name.length < 1) { fail("Tell us a name, even a short one.", $("name")); return; }
       const res = await client.updateUser({ name: name.slice(0, 80) });
-      if (res.error) { fail(explain(res.error as ApiError)); return; }
+      if (res.error) { fail(explain(res.error as ApiError), $("name")); return; }
       await maybeOfferPasskey();
     });
   });
@@ -280,15 +455,6 @@ function li(main: string, meta: string, action?: { label: string; run: () => voi
   }
   return el;
 }
-const browserOf = (ua: string | null | undefined) => {
-  if (!ua) return "Unknown browser";
-  // Already coarse (sealed apps on): "Firefox on Windows".
-  if (!ua.includes("/")) return ua;
-  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${b} on ${os}` : b;
-};
-
 async function account() {
   const s = await client.getSession();
   if (!s.data) { location.assign("/sign-in?next=%2Faccount"); return; }
@@ -462,5 +628,5 @@ async function landing() {
 }
 
 const mandateHelpers = { $fetch: client.$fetch as never, $, fail, busy, li, fmt };
-const pages: Record<string, () => unknown> = { "sign-in": signIn, account, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
+const pages: Record<string, () => unknown> = { "sign-in": signIn, account, operator, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
 pages[document.body.dataset.page || ""]?.();

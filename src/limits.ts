@@ -24,7 +24,12 @@ export async function emailKey(email: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const tooMany = (message: string) => new APIError("TOO_MANY_REQUESTS", { code: "EMAIL_RATE_LIMITED", message });
+/** Codes of the limiter's refusals. The page reads these; the messages stay human. */
+export const EMAIL_WAIT_CODE = "EMAIL_RATE_LIMITED";
+/** The address is done for today (daily sends or daily verification attempts used up). */
+export const EMAIL_DAILY_CODE = "EMAIL_DAILY_LIMIT";
+
+const tooMany = (message: string, code = EMAIL_WAIT_CODE) => new APIError("TOO_MANY_REQUESTS", { code, message });
 
 export const emailLimits = () =>
   ({
@@ -60,10 +65,10 @@ export const emailLimits = () =>
               // Now and then, forget counters nobody has touched for two days.
               if (Math.random() < 0.02) await db.deleteMany({ model: "emailLimit", where: [{ field: "windowStart", operator: "lt", value: new Date(now - 2 * DAY_MS) }] });
             }
-            if (row.verifies >= VERIFY_PER_DAY) throw tooMany("Too many attempts for this address. Try again tomorrow.");
+            if (row.verifies >= VERIFY_PER_DAY) throw tooMany("Too many attempts for this address. Try again tomorrow.", EMAIL_DAILY_CODE);
             if (ctx.path === SEND_PATH) {
               if (row.lastSend && now - new Date(row.lastSend).getTime() < SEND_INTERVAL_MS) throw tooMany("We just sent a code. Wait a minute before asking for another.");
-              if (row.sends >= SENDS_PER_DAY) throw tooMany("That's a lot of codes for one day. Try again tomorrow.");
+              if (row.sends >= SENDS_PER_DAY) throw tooMany("That's a lot of codes for one day. Try again tomorrow.", EMAIL_DAILY_CODE);
               await db.update({ model: "emailLimit", where: [{ field: "id", value: row.id }], update: { sends: row.sends + 1, lastSend: new Date(now) } });
             } else if (row.lastSend && now - new Date(row.lastSend).getTime() <= CODE_LIFETIME_MS) {
               // Guesses with no code out can't succeed, so they don't count. Otherwise anyone could lock an

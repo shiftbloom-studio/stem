@@ -24,21 +24,23 @@
     "typecheck": "tsc -p . && tsc -p tsconfig.client.json",
     "test": "vitest run",
     "check": "npm run typecheck && vitest run && npm run build",
+    "check:size": "node scripts/check-size.mjs",
     "db:schema": "esbuild scripts/schema.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=.wrangler/schema.mjs && node .wrangler/schema.mjs",
     "db:migrate": "node scripts/render-config.mjs && wrangler d1 migrations apply stem-db --remote -c wrangler.deploy.jsonc",
     "db:migrate:local": "node scripts/render-config.mjs --example && wrangler d1 migrations apply stem-db --local -c wrangler.local.jsonc"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "1.7.28",
-    "@better-auth/passkey": "1.7.28",
+    "@better-auth/oauth-provider": "1.8.0-beta.13",
+    "@better-auth/passkey": "1.8.0-beta.13",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.1.0",
-    "better-auth": "1.7.28",
+    "better-auth": "1.8.0-beta.13",
     "hono": "^4.13.23",
     "jose": "^6.2.18"
   },
   "devDependencies": {
     "@cloudflare/privacypass-ts": "0.9.0",
+    "@cloudflare/vitest-plugin": "^1.11.1",
     "@cloudflare/workers-types": "^5.20261128.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",

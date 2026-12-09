@@ -1,78 +1,16 @@
 // The operator dashboard's foundation: who gets in (gate matrix, passkey step-up), form protection, flash,
 // the audit log and its cleanup, daily stats, and the privacy export. Runs the real Worker on in-memory SQLite.
 import { describe, it, expect } from "vitest";
-import type { DatabaseSync } from "node:sqlite";
-import { createHash, randomBytes, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import app from "../src/index";
 import { createAuth } from "../src/auth";
 import type { Env } from "../src/env";
-import { Browser, makeEnv as baseEnv, op, signIn, ctx, pending, ORIGIN, OPERATOR } from "./support";
+import { op, signIn, ctx, pending, ORIGIN, OPERATOR } from "./support";
 import { operatorEmails, isOperatorUser, csrfToken } from "../src/operator/gate";
 import { audit, listAudit, operatorActions } from "../src/operator/audit";
 import { cleanupOperator, AUDIT_DAYS, DAILY_STAT_DAYS } from "../src/cleanup";
 import { writeDailyStats } from "../src/operator/stats";
 
-const OPS = "ops@example.com";
-const DAY = 24 * 3600 * 1000;
-const b64u = (b: Buffer | Uint8Array) => Buffer.from(b).toString("base64url");
-
-let nextIp = 10;
-const makeEnv = (extra: Partial<Env> = {}) => baseEnv({ OPERATORS: " Ops@Example.com , other@example.com ", ...extra });
-const browser = (env: Env) => new Browser(env, `198.51.100.${nextIp++}`);
-const db = (env: Env) => env.DB as unknown as DatabaseSync;
-const rows = <T>(env: Env, q: string, ...p: unknown[]) => db(env).prepare(q).all(...(p as never[])) as T[];
-
-/** A software passkey: a P-256 key stored the way the passkey plugin stores it, so the real WebAuthn check runs. */
-class SoftPasskey {
-  id = b64u(randomBytes(16));
-  private key: KeyObject;
-  private counter = 0;
-  constructor(env: Env, userId: string) {
-    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    this.key = privateKey;
-    const jwk = publicKey.export({ format: "jwk" });
-    const cose = Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x!, "base64url"), Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y!, "base64url")]);
-    db(env).prepare(`insert into "passkey" ("id", "name", "publicKey", "userId", "credentialID", "counter", "deviceType", "backedUp", "transports", "createdAt") values (?, ?, ?, ?, ?, 0, 'singleDevice', 0, 'internal', ?)`)
-      .run(crypto.randomUUID(), "Test key", cose.toString("base64"), userId, this.id, new Date().toISOString());
-  }
-  async signIn(b: Browser) {
-    const opts = await b.fetch("/api/auth/passkey/generate-authenticate-options");
-    const { challenge } = (await opts.json()) as { challenge: string };
-    const clientData = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin: ORIGIN, crossOrigin: false }));
-    const count = Buffer.alloc(4); count.writeUInt32BE(++this.counter);
-    const authData = Buffer.concat([createHash("sha256").update(new URL(ORIGIN).hostname).digest(), Buffer.from([0x01 | 0x04]), count]);
-    const signature = sign("sha256", Buffer.concat([authData, createHash("sha256").update(clientData).digest()]), this.key);
-    const r = await b.json("/api/auth/passkey/verify-authentication", {
-      response: { id: this.id, rawId: this.id, type: "public-key", clientExtensionResults: {}, response: { clientDataJSON: b64u(clientData), authenticatorData: b64u(authData), signature: b64u(signature) } },
-    });
-    expect(r.status).toBe(200);
-    return r;
-  }
-}
-
-/** The operator with a passkey, signed in with a fresh passkey sign-in. */
-async function freshOperator(env: Env, email = OPS) {
-  const b = browser(env);
-  const user = await signIn(b, email);
-  const key = new SoftPasskey(env, user.id);
-  await key.signIn(b);
-  return { b, user, key };
-}
-
-/** A request with exact headers, for the CSRF cases the Browser helper can't make (it always sends a same-origin Origin). */
-async function raw(b: Browser, path: string, init: { method?: string; headers?: Record<string, string>; body?: URLSearchParams } = {}) {
-  const headers = new Headers(init.headers);
-  headers.set("cf-connecting-ip", b.ip);
-  if (init.body) headers.set("content-type", "application/x-www-form-urlencoded");
-  headers.set("cookie", [...b.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
-  const res = await (app.fetch as (r: Request, e: Env, c: unknown) => Promise<Response>)(new Request(new URL(path, ORIGIN), { method: init.method, headers, body: init.body, redirect: "manual" }), (b as unknown as { env: Env }).env, ctx);
-  await Promise.all(pending.splice(0));
-  return res;
-}
-
-const tokenOf = (html: string) => /name="_csrf" value="([^"]+)"/.exec(html)![1];
-const form = (csrf: string | null) => new URLSearchParams(csrf === null ? {} : { _csrf: csrf });
-const age = (env: Env, minutes: number) => db(env).prepare(`update "session" set "createdAt" = ?`).run(new Date(Date.now() - minutes * 60_000).toISOString());
+import { OPS, DAY, makeEnv, browser, db, rows, SoftPasskey, freshOperator, raw, tokenOf, form, age } from "./operator-support";
 
 describe("operators", () => {
   it("come from OPERATORS, lowercased, and must be verified", () => {
@@ -209,13 +147,20 @@ describe("the gate", () => {
 });
 
 describe("forms", () => {
+  /** A POST that changes something harmless and answers 303: ending the sessions of another person. */
+  const target = async (env: Env) => {
+    const t = await signIn(browser(env), "target@example.com");
+    return `/operator/people/${t.id}/sessions/end-all`;
+  };
+
   it("accept a POST with the right origin and token, and show the flash once", async () => {
     const env = makeEnv();
     const { b } = await freshOperator(env);
-    const csrf = tokenOf(await (await b.fetch("/operator")).text());
-    const r = await b.fetch("/operator", { method: "POST", body: form(csrf), headers: { "content-type": "application/x-www-form-urlencoded" } });
+    const path = await target(env);
+    const csrf = tokenOf(await (await b.fetch("/operator/people")).text());
+    const r = await b.fetch(path, { method: "POST", body: form(csrf), headers: { "content-type": "application/x-www-form-urlencoded" } });
     expect(r.status).toBe(303);
-    expect(r.headers.get("location")).toBe("/operator");
+    expect(r.headers.get("location")).toMatch(/^\/operator\/people\/[0-9a-f-]{36}$/);
     const cookie = r.headers.get("set-cookie")!;
     expect(cookie).toMatch(/^__Host-stem\.flash=/);
     expect(cookie).toMatch(/Path=\/(;|$)/i);
@@ -224,17 +169,18 @@ describe("forms", () => {
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/Secure/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
-    const next = await b.fetch("/operator");
-    expect(await next.text()).toContain("The form protection passed");
+    const next = await b.fetch(r.headers.get("location")!);
+    expect(await next.text()).toContain(`role="status"><p>Ended 1 session`);
     expect(next.headers.get("set-cookie")).toMatch(/__Host-stem\.flash=;|Max-Age=0/i);
-    expect(await (await b.fetch("/operator")).text()).not.toContain("The form protection passed");
+    expect(await (await b.fetch(r.headers.get("location")!)).text()).not.toContain(`role="status"><p>Ended 1 session`);
   });
 
   it("refuse what the three checks catch", async () => {
     const env = makeEnv();
     const { b } = await freshOperator(env);
-    const csrf = tokenOf(await (await b.fetch("/operator")).text());
-    const post = (headers: Record<string, string>, token: string | null = csrf) => raw(b, "/operator", { method: "POST", headers, body: form(token) });
+    const path = await target(env);
+    const csrf = tokenOf(await (await b.fetch("/operator/people")).text());
+    const post = (headers: Record<string, string>, token: string | null = csrf) => raw(b, path, { method: "POST", headers, body: form(token) });
     const own = { origin: ORIGIN };
     expect((await post(own)).status).toBe(303);
     // Token
@@ -260,11 +206,12 @@ describe("forms", () => {
     const env = makeEnv();
     const first = await freshOperator(env);
     const second = await freshOperator(env, "other@example.com");
-    const t1 = tokenOf(await (await first.b.fetch("/operator")).text());
-    const t2 = tokenOf(await (await second.b.fetch("/operator")).text());
+    const path = await target(env);
+    const t1 = tokenOf(await (await first.b.fetch("/operator/people")).text());
+    const t2 = tokenOf(await (await second.b.fetch("/operator/people")).text());
     expect(t1).not.toBe(t2);
-    expect((await raw(second.b, "/operator", { method: "POST", headers: { origin: ORIGIN }, body: form(t1) })).status).toBe(403);
-    expect((await raw(second.b, "/operator", { method: "POST", headers: { origin: ORIGIN }, body: form(t2) })).status).toBe(303);
+    expect((await raw(second.b, path, { method: "POST", headers: { origin: ORIGIN }, body: form(t1) })).status).toBe(403);
+    expect((await raw(second.b, path, { method: "POST", headers: { origin: ORIGIN }, body: form(t2) })).status).toBe(303);
     const sessionId = rows<{ id: string }>(env, `select "id" from "session" order by "createdAt" desc`).map((s) => s.id);
     expect(await Promise.all(sessionId.map((id) => csrfToken(env, id)))).toContain(t1);
   });
@@ -317,6 +264,16 @@ describe("the audit log", () => {
     await audit(c, { actor: "token", action: "client.update", targetType: "client", targetId: "user@localhost", summary: "Moved root@localhost to x", detail: { who: "me@intranet" } });
     const last = rows<{ targetId: string; summary: string; detail: string }>(env, `select "targetId", "summary", "detail" from "auditLog" where "action" = 'client.update'`)[0];
     expect(last).toEqual({ targetId: "[email]", summary: "Moved [email] to x", detail: '{"who":"[email]"}' });
+  });
+
+  it("audits a client change even when the caller sends a header that claims to come from the dashboard", async () => {
+    const env = makeEnv({ SEALED_APPS: "drop", PAIRWISE_SECRET: "p".repeat(40) });
+    const b = browser(env);
+    const { client_id } = (await (await op(b, "/clients", { app: "drop", name: "Drop", redirect_uris: ["https://drop.test/cb"] })).json()) as { client_id: string };
+    const api = createAuth(env, ctx as never).api as unknown as Record<string, (o: unknown) => Promise<Response>>;
+    const headers = new Headers({ "x-stem-operator": OPERATOR, "x-stem-operator-page": "1" });
+    expect((await api.rotateClientSecret({ body: { client_id }, headers, asResponse: true })).status).toBe(200);
+    expect(rows(env, `select 1 from "auditLog" where "action" = 'client.rotate_secret' and "actor" = 'token'`)).toHaveLength(1);
   });
 
   it("audits client updates and secret rotations made with the operator token, never the secret", async () => {
