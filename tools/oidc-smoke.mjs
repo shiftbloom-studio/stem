@@ -10,7 +10,8 @@ const [base, logfile] = process.argv.slice(2);
 const env = { OPERATOR_TOKEN: process.env.OPERATOR_TOKEN };
 const RES = "https://shared.test/api", CB = "https://app.test/auth/callback", LOGOUT = "https://app.test/";
 const jar = new Map();
-const log = (step, status, extra = "") => { const l = `${step.padEnd(34)} ${String(status).padEnd(4)} ${extra}`; console.log(l); };
+// Responses end up in these lines: keep each on one line, whatever the server sent.
+const log = (step, status, extra = "") => console.log(`${step.padEnd(34)} ${String(status).padEnd(4)} ${extra}`.replace(/\p{Cc}+/gu, " "));
 
 async function f(path, init = {}) {
   const h = new Headers(init.headers);
