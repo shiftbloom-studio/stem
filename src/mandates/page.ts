@@ -92,9 +92,9 @@ export function approvePage(ui: Ui, req: { id: string; userCode: string; terms: 
         : `<button class="btn wide" type="button" id="approve">Approve with your passkey</button>
     <p class="small" style="margin:0">Your passkey signs these exact terms. Not even stem can widen them afterwards.</p>`
       : `<p style="margin:0">A mandate is signed with a passkey, and your account doesn't have one yet.</p>
-    <a class="btn wide" href="/account">Add a passkey first</a>`}
+    <a class="btn wide" href="/account/security">Add a passkey first</a>`}
     <button class="btn ghost wide" type="button" id="deny">${asking ? "Not my agent" : "Don't allow"}</button>
-    <p class="small">You can stop it any time under "Your agents" on your <a href="/account">account page</a>.</p>
+    <p class="small">You can stop it any time under <a href="/account/agents">Agents</a> in your account.</p>
     <p class="err" id="error" role="alert" hidden></p>
   </div>
 </section>`,
@@ -106,6 +106,6 @@ export function answeredPage(ui: Ui) {
     { title: "Agent request · stem.", legal: ui.legal },
     `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">agent request</span><h1 style="margin-top:14px">Done<em>.</em></h1>
 <p class="lead">The agent picks up its answer on its own. You can close this page.</p>
-<p style="margin-top:24px"><a class="btn" href="/account">Your agents</a></p></section>`,
+<p style="margin-top:24px"><a class="btn" href="/account/agents">Your agents</a></p></section>`,
   );
 }
