@@ -183,6 +183,7 @@ code.id{font:400 12.5px/1.4 var(--mono);color:var(--ink60)}
 .warnbox p{margin:0;font-size:15px}
 .confirm-page{max-width:40em}
 .confirm-form h2{margin-bottom:var(--s3)}
+.confirm-form h1{font-size:clamp(26px,3.4vw,34px);margin-bottom:var(--s3)}
 .confirm-form p{margin:0 0 var(--s3);max-width:40em}
 .confirm-form ul{margin:0 0 var(--s4);padding-left:1.2em}
 .confirm-form .form{margin-bottom:var(--s4)}
@@ -390,4 +391,5 @@ export function operatorPage(o: ShellOpts) {
 
 /** A small page for confirmations: crumbs, the form, nothing else. */
 export const confirmPage = (o: Omit<ShellOpts, "body"> & { crumbs: string; form: string }) =>
-  operatorPage({ ...o, body: `${o.crumbs}<div class="confirm-page card">${o.form}</div>` });
+  // On its own page the form's title is the page's h1; in a dialog it stays an h2.
+  operatorPage({ ...o, body: `${o.crumbs}<div class="confirm-page card">${o.form.replace("<h2>", "<h1>").replace("</h2>", "</h1>")}</div>` });

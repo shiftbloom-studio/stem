@@ -90,13 +90,14 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
   );
 }
 
-export function accountPage(ui: Ui) {
+export function accountPage(ui: Ui, o: { operator?: boolean } = {}) {
   return page(
     { title: "Your account · stem.", page: "account", legal: ui.legal, clearance: ui.turnstileSiteKey },
     `<section style="padding-top:clamp(32px,6vw,64px)">
   <span class="label">your account</span>
   <h1 style="margin-top:14px" id="hello">Hello<em>.</em></h1>
-  <p class="lead" id="whoami"></p>
+  <p class="lead" id="whoami"></p>${o.operator ? `
+  <p class="small" style="margin-top:12px"><a href="/operator">Operator dashboard →</a></p>` : ""}
 </section>
 <div class="split" style="padding-top:32px">
   <div>

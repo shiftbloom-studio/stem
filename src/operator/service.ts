@@ -120,7 +120,7 @@ export async function setClientDisabled(env: Env, auth: Auth, clientId: string, 
 }
 
 export async function updateClientUris(env: Env, auth: Auth, clientId: string, redirect: string[], logout: string[]) {
-  await auth.api.adminUpdateOAuthClient({ headers: adminHeaders(env, true), body: { client_id: clientId, update: { redirect_uris: redirect, post_logout_redirect_uris: logout } } });
+  await auth.api.adminUpdateOAuthClient({ headers: adminHeaders(env, true), body: { client_id: clientId, update: { redirect_uris: redirect, ...(logout.length ? { post_logout_redirect_uris: logout } : {}) } } });
 }
 
 /** A new secret. The old one stops working at once. */
