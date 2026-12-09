@@ -358,6 +358,36 @@ describe("people", () => {
     expect((await ops.b.fetch(`/operator/people/${t.user.id}`)).status).toBe(404);
   });
 
+  it("records a failed deletion, says what was already done, and a retry finishes it", async () => {
+    const email = "stuck.delete@example.com";
+    const t = await person(email);
+    const org = await post("/operator/orgs", { app: "erase", name: "Stuck team", slug: "stuck-team", owner_email: "stuck.owner@example.com" }).catch(() => null);
+    void org;
+    const now = new Date().toISOString();
+    db(env).prepare(`insert into "mandate" ("id", "userId", "purpose", "rights", "agentThumbprint", "passkeyId", "status", "createdAt", "expiresAt") values ('m-stuck', ?, 'test', '[]', 'x', 'y', 'active', ?, ?)`).run(t.user.id, now, new Date(Date.now() + 3600_000).toISOString());
+    // A real failure at the last step: the database refuses to delete this one user.
+    db(env).exec(`create trigger stuck_delete before delete on "user" when old."id" = '${t.user.id}' begin select raise(abort, 'stuck'); end`);
+    const typed = { confirm1: email, confirm2: email };
+    const failed = await post(`/operator/people/${t.user.id}/delete`, typed);
+    expect(failed.status).toBe(303);
+    expect(failed.headers.get("location")).toBe(`/operator/people/${t.user.id}`);
+    const page = await (await ops.b.fetch(failed.headers.get("location")!)).text();
+    expect(page).toContain("The account is still there");
+    expect(page).toContain("1 agent stopped");
+    expect(page).toContain("Nothing is lost by trying again");
+    expect(rows(env, `select 1 from "user" where "id" = ?`, t.user.id)).toHaveLength(1);
+    expect(rows<{ status: string }>(env, `select "status" from "mandate" where "id" = 'm-stuck'`)[0].status).toBe("revoked");
+    const [row] = audits("person.delete_failed");
+    expect(row).toMatchObject({ actor: ops.user.id, targetId: t.user.id });
+    expect(JSON.parse(row.detail!)).toMatchObject({ step: "delete_account", mandates: 1 });
+    expect(JSON.stringify(row)).not.toContain(email);
+    expect(audits("person.delete").filter((a) => a.targetId === t.user.id)).toHaveLength(0);
+    // Retry once the cause is gone.
+    db(env).exec(`drop trigger stuck_delete`);
+    expect((await post(`/operator/people/${t.user.id}/delete`, typed)).headers.get("location")).toBe("/operator/people");
+    expect(rows(env, `select 1 from "user" where "id" = ?`, t.user.id)).toHaveLength(0);
+  });
+
   it("won't delete the operator's own account", async () => {
     const r = await post(`/operator/people/${ops.user.id}/delete`, { confirm1: "ops@example.com", confirm2: "ops@example.com" });
     expect(r.status).toBe(303);

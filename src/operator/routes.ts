@@ -19,7 +19,7 @@ import { overviewPage, type Base } from "../ui/operator/overview";
 import { appsPage, clientPage, disablePage, rotatePage, type ClientForm } from "../ui/operator/apps";
 import { orgsPage, orgPage, removeMemberPage, type OrgQuery, type TeamForm } from "../ui/operator/orgs";
 import { peoplePage, personPage, endSessionPage, endAllPage, removeKeyPage, deletePage } from "../ui/operator/people";
-import type { FieldError } from "../ui/operator/kit";
+import { plural, type FieldError } from "../ui/operator/kit";
 
 type C = Context<OperatorApp>;
 const ID = /^[A-Za-z0-9_.:-]{1,200}$/;
@@ -371,7 +371,17 @@ export function operatorRoutes() {
     if (str(f.confirm2, 254).toLowerCase() !== want) errors.push({ field: "confirm2", message: "The second entry doesn't match their email address." });
     const counts = await svc.deletionCounts(c.env, auth(c), p.user.id);
     if (errors.length) return c.html(deletePage(await base(c, false), p, counts, { errors }), 422);
-    const done = await svc.deletePerson(c.env, auth(c), p.user.id);
+    const done = await svc.deletePerson(c.env, auth(c), p.user.id).catch(async (e) => {
+      if (!(e instanceof svc.DeleteFailed)) throw e;
+      return e;
+    });
+    if (done instanceof svc.DeleteFailed) {
+      console.error("[operator] account deletion failed", done.step, done.cause);
+      // Ids and the step only, no address. The audit write itself must not hide the flash.
+      await log(c, { action: "person.delete_failed", targetType: "person", targetId: p.user.id, summary: `Deleting the account of person ${short(p.user.id)} failed at ${done.step}`, detail: { step: done.step, mandates: done.done.mandates, apps: done.done.apps } }).catch((e) => console.error("[operator] audit failed", e));
+      const did = [done.done.mandates ? plural(done.done.mandates, "agent") + " stopped" : "", done.done.apps ? `access of ${plural(done.done.apps, "app")} revoked` : ""].filter(Boolean);
+      return back(c, to, "err", `The account is still there. ${did.length ? `Already done: ${did.join(", ")}. ` : ""}Nothing is lost by trying again.`);
+    }
     await log(c, { action: "person.delete", targetType: "person", targetId: p.user.id, summary: `Deleted the account of person ${short(p.user.id)}`, detail: { passkeys: counts.passkeys, sessions: counts.sessions, memberships: counts.memberships, apps: done.apps, mandates: done.mandates } });
     return back(c, "/operator/people", "ok", "The account is deleted.");
   });

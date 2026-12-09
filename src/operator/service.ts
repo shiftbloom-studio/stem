@@ -295,19 +295,37 @@ export async function deletionCounts(env: Env, auth: Auth, userId: string) {
   return { passkeys, sessions, memberships: memberships.length, apps: apps.length, mandates, soleOwnerOf: owned.map((o) => o.name) };
 }
 
+/** Thrown when a step of the deletion failed. Earlier steps already happened; running the deletion again is safe. */
+export class DeleteFailed extends Error {
+  constructor(readonly step: "stop_mandates" | "revoke_app_tokens" | "revoke_refresh_tokens" | "delete_account", readonly done: { mandates: number; apps: number }, cause: unknown) {
+    super(`account deletion failed at ${step}`, { cause });
+  }
+}
+
 /**
  * Deletes an account for good. Order matters: agents are stopped first (their live state is in Durable Objects and
  * wouldn't notice the row going), then every app's tokens are revoked, then the account goes and the foreign keys
  * take sessions, passkeys, memberships, invitations by this person, consents and pass counters with it.
+ * Every step can run twice, so a failure leaves the account in place and a retry finishes the job.
  */
 export async function deletePerson(env: Env, auth: Auth, userId: string) {
   const { db, ia } = await handles(auth);
-  const stopped = await stopMandates(env, db, userId);
-  const apps = await connectedApps(db as never, userId);
-  for (const a of apps) await removeApp(db as never, userId, a.client_id);
-  await db.updateMany({ model: "oauthRefreshToken", where: [{ field: "userId", value: userId }], update: { revoked: new Date() } });
-  await ia.deleteUser(userId);
-  return { mandates: stopped, apps: apps.length };
+  const done = { mandates: 0, apps: 0 };
+  let step: DeleteFailed["step"] = "stop_mandates";
+  try {
+    done.mandates = await stopMandates(env, db, userId);
+    step = "revoke_app_tokens";
+    const apps = await connectedApps(db as never, userId);
+    for (const a of apps) await removeApp(db as never, userId, a.client_id);
+    done.apps = apps.length;
+    step = "revoke_refresh_tokens";
+    await db.updateMany({ model: "oauthRefreshToken", where: [{ field: "userId", value: userId }], update: { revoked: new Date() } });
+    step = "delete_account";
+    await ia.deleteUser(userId);
+  } catch (e) {
+    throw new DeleteFailed(step, { ...done }, e);
+  }
+  return done;
 }
 
 /** Stops the person's active mandates: the Durable Object first, then the row. */
