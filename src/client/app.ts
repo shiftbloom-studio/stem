@@ -6,7 +6,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
-import { CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -85,7 +85,9 @@ async function busy<T>(btn: HTMLButtonElement | null, fn: () => Promise<T>): Pro
   const before = btn?.textContent ?? "";
   if (btn) {
     inFlight.add(btn);
-    btn.disabled = true;
+    // A button marked data-keep-focus stays reachable by keyboard and screen reader while it works
+    // (aria-disabled instead of disabled), so a prompt it opens can be reached from it.
+    if (btn.hasAttribute("data-keep-focus")) btn.setAttribute("aria-disabled", "true"); else btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
     if (label) btn.textContent = label;
   }
@@ -161,6 +163,7 @@ function signIn() {
   let target = "/account";
 
   async function afterSignIn(data: unknown) {
+    forgetCode();
     target = destination(data);
     const s = await client.getSession();
     const user = s.data?.user;
@@ -196,6 +199,7 @@ function signIn() {
       if (!cancelled) fail(explain(res.error as ApiError, "That didn't work. Try again, or get a code by email."));
       return false;
     }
+    forgetCode();
     target = destination(res.data);
     // Keep the email address and name in the password manager current, also for passkeys made
     // before the email was their user name. Our user handles are per passkey, so this only touches this one.
@@ -272,23 +276,34 @@ function signIn() {
   let resendAt = 0, waiting = false, spent = false, ticker: ReturnType<typeof setInterval> | undefined;
   function paintResend() {
     if (!resendBtn || resendBtn.hasAttribute("aria-busy")) return; // busy() owns the label meanwhile
-    if (spent) { resendBtn.textContent = "No more codes today"; resendBtn.setAttribute("aria-disabled", "true"); return; }
+    // Write only what changed: a rewrite every tick makes screen readers re-read the control.
+    const set = (text: string, disabled: boolean) => {
+      if (resendBtn.textContent !== text) resendBtn.textContent = text;
+      if (resendBtn.getAttribute("aria-disabled") !== String(disabled)) resendBtn.setAttribute("aria-disabled", String(disabled));
+    };
+    if (spent) { set("No more codes today", true); return; }
     const left = remainingMs(resendAt, Date.now());
-    resendBtn.textContent = resendLabel(left);
-    resendBtn.setAttribute("aria-disabled", String(left > 0));
+    set(resendLabel(left), left > 0);
     if (left === 0 && waiting) { waiting = false; clearInterval(ticker); announce("You can ask for a new code now."); }
   }
-  function startWait() {
-    resendAt = nextSendAt(Date.now(), resendMs);
-    waiting = true;
+  /** Starts the countdown from `from` (when the last code went out). Quiet when restoring after a reload. */
+  function startWait(from = Date.now(), quiet = false) {
+    resendAt = nextSendAt(from, resendMs);
     clearInterval(ticker);
-    ticker = setInterval(paintResend, 250);
+    waiting = remainingMs(resendAt, Date.now()) > 0;
+    if (waiting) ticker = setInterval(paintResend, 250);
     paintResend();
-    announce(resendAnnouncement(resendMs));
+    if (!quiet) announce(resendAnnouncement(resendMs));
   }
   function stopWait() { clearInterval(ticker); waiting = false; spent = false; resendAt = 0; }
 
+  // ----- keep the code step across a reload (this tab only) -----
+  const codeMs = Number(codeForm?.dataset.codeMs) || 600_000;
+  const rememberCode = (sentAt: number) => { try { sessionStorage.setItem(PENDING_KEY, encodePending({ email, sentAt })); } catch {} };
+  const forgetCode = () => { try { sessionStorage.removeItem(PENDING_KEY); } catch {} };
+
   resendBtn?.addEventListener("click", () => {
+    if (resendBtn.hasAttribute("aria-busy")) return;
     if (resendBtn.getAttribute("aria-disabled") === "true") {
       announce(spent ? "No more codes today. Try again tomorrow." : `Not yet. You can ask again in ${formatCountdown(remainingMs(resendAt, Date.now()))}.`);
       return;
@@ -298,15 +313,19 @@ function signIn() {
       fail(null);
       // Every send needs a fresh token. Without one, bring the widget into view and send once it has solved.
       const waitStart = Date.now();
-      let captcha = "";
+      let captcha = "", prompted = false;
       for (;;) {
         captcha = captchaToken();
         const step = resendCaptchaStep({ hasWidget: hasCaptcha(), token: captcha, shown: widgetAtResend(), waitedMs: Date.now() - waitStart });
         if (step === "send") break;
-        if (step === "give-up") { fail(CAPTCHA_FAILED_MESSAGE); return; }
-        if (step === "show") {
-          if (!moveWidgetToResend()) { fail(CAPTCHA_FAILED_MESSAGE); return; }
+        if (step === "give-up") { fail(CAPTCHA_FAILED_MESSAGE, otp); return; }
+        if (step === "show" && !moveWidgetToResend()) { fail(CAPTCHA_FAILED_MESSAGE, otp); return; }
+        if (!prompted) {
+          prompted = true;
+          resendBtn.textContent = "Waiting for the check…";
           announce(CAPTCHA_NEEDED_MESSAGE);
+          // The button stays focusable (see busy), but the next stop for the keyboard is the widget.
+          $("resend-check")?.focus();
         }
         await new Promise((r) => setTimeout(r, 200));
       }
@@ -321,6 +340,7 @@ function signIn() {
       }
       if (otp) otp.value = "";
       otp?.focus();
+      rememberCode(Date.now());
       startWait();
       announce(`A new code is on its way to ${email}.`);
     }).then(paintResend);
@@ -342,6 +362,7 @@ function signIn() {
       const sent = $("sent-to"); if (sent) sent.textContent = email;
       show(startStep, false); show(codeForm); $<HTMLInputElement>("otp")?.focus();
       announce(`We sent a code to ${email}.`);
+      rememberCode(Date.now());
       startWait();
     });
   });
@@ -355,7 +376,11 @@ function signIn() {
       const otp = (otpInput?.value || "").replace(/\D/g, "");
       if (otp.length !== 6) { fail("The code has six digits.", otpInput); return; }
       const res = await client.signIn.emailOtp({ email, otp });
-      if (res.error) { fail(explain(res.error as ApiError), otpInput); otpInput?.select(); return; }
+      if (res.error) {
+        // A code that ran out can't be brought back after a reload either.
+        if (/OTP_EXPIRED/.test(res.error.code || "")) forgetCode();
+        fail(explain(res.error as ApiError), otpInput); otpInput?.select(); return;
+      }
       await afterSignIn(res.data);
     });
   });
@@ -365,7 +390,19 @@ function signIn() {
     if (i.value.length === 6) codeForm?.requestSubmit();
   });
 
-  $("restart")?.addEventListener("click", () => { stopWait(); putWidgetBack(); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
+  $("restart")?.addEventListener("click", () => { stopWait(); forgetCode(); putWidgetBack(); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
+
+  // Reloaded on the code step: the person still holds a code, so bring that step back with its countdown.
+  let saved: string | null = null;
+  try { saved = sessionStorage.getItem(PENDING_KEY); } catch {}
+  const back = codeForm ? restorePending(saved, Date.now(), codeMs) : null;
+  if (back) {
+    email = back.email;
+    const sent = $("sent-to"); if (sent) sent.textContent = email;
+    show(startStep, false); show(codeForm); $<HTMLInputElement>("otp")?.focus();
+    startWait(back.sentAt, true);
+    announce(`Your code was sent to ${email}. Enter it below.`);
+  } else if (saved) forgetCode();
 
   nameForm?.addEventListener("submit", (ev) => {
     ev.preventDefault();

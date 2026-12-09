@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import type { Env } from "../src/env";
-import { SEND_INTERVAL_MS, SENDS_PER_DAY } from "../src/limits";
+import { CODE_LIFETIME_MS, SEND_INTERVAL_MS, SENDS_PER_DAY } from "../src/limits";
 import { sendFailure, nextSendAt } from "../src/client/signin-helpers";
 import { Browser, makeEnv, sent } from "./support";
 
@@ -17,6 +17,7 @@ describe("resend", () => {
   it("puts the server's interval on the page", async () => {
     const html = await (await new Browser(env, "203.0.113.50").fetch("/sign-in")).text();
     expect(html).toContain(`data-resend-ms="${SEND_INTERVAL_MS}"`);
+    expect(html).toContain(`data-code-ms="${CODE_LIFETIME_MS}"`);
     expect(html).toContain('id="resend"');
     expect(html).toContain("<noscript>");
     // No inline style in the note, so the CSP stays tight.

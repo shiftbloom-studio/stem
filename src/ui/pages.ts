@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { bloomSvg } from "../bloom";
 import { esc } from "./html";
-import { SEND_INTERVAL_MS } from "../limits";
+import { CODE_LIFETIME_MS, SEND_INTERVAL_MS } from "../limits";
 import { page, SOURCE_URL } from "./layout";
 
 export type Ui = { legal: boolean; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean };
@@ -68,15 +68,15 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
         <button class="btn wide" type="submit" data-busy="Sending…">Email me a code</button>
       </form>
     </div>
-    <form class="stack" id="code-form" hidden novalidate data-resend-ms="${SEND_INTERVAL_MS}">
+    <form class="stack" id="code-form" hidden novalidate data-resend-ms="${SEND_INTERVAL_MS}" data-code-ms="${CODE_LIFETIME_MS}">
       <p style="margin:0">We sent a six-digit code to <strong id="sent-to"></strong>. It works for ten minutes.</p>
       <label class="f">Code<input class="code" name="otp" id="otp" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
       <button class="btn wide" type="submit" data-busy="Checking…">Sign in</button>
       <div class="resend">
-        <button class="btn ghost sm" type="button" id="resend" aria-disabled="true" data-busy="Sending…">Send a new code</button>
+        <button class="btn ghost sm" type="button" id="resend" aria-disabled="true" data-keep-focus data-busy="Sending…">Send a new code</button>
         <button class="linkbtn" type="button" id="restart">Use a different address</button>
       </div>
-      <div id="resend-check"></div>
+      <div id="resend-check" tabindex="-1" role="group" aria-label="Bot check"></div>
       <p class="small">Codes can take a minute to arrive. Look in spam first, then ask for a new one.</p>
     </form>
     <form class="stack" id="name-form" hidden novalidate>
