@@ -883,6 +883,41 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect(after.mandates[0]).toMatchObject({ state: "revoked", stopped_at: expect.any(String) });
   });
 
+  it("a failure while handing over is not 'already assigned': nothing is taken, and confirming again works", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const requestId = (await draftOf(b, id)).asking!.request_id;
+    const db = env.DB as unknown as DatabaseSync;
+    const rows = () => (db.prepare(`select count(*) as n from "mandate" where "id" = ?`).get(id) as { n: number }).n;
+    const status = () => (db.prepare(`select "status" from "mandateDraft" where "id" = ?`).get(id) as { status: string }).status;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // The database fails when the mandate row is written.
+    db.exec(`create trigger fail_mandate before insert on "mandate" begin select raise(abort, 'disk I/O error'); end`);
+    const dbDown = await confirmRequest(b, pk, requestId);
+    db.exec(`drop trigger fail_mandate`);
+    expect(dbDown.status).toBe(503);
+    expect(((await dbDown.json()) as { code: string }).code).toBe("TRY_AGAIN");
+    expect(status()).toBe("open");
+    expect(rows()).toBe(0);
+
+    // The object fails to open: the row it wrote goes again, and the mandate is open.
+    const open = vi.spyOn(MandateState.prototype, "open").mockImplementationOnce(() => { throw new Error("object unavailable"); });
+    const objectDown = await confirmRequest(b, pk, requestId);
+    expect(objectDown.status).toBe(503);
+    expect(((await objectDown.json()) as { code: string }).code).toBe("TRY_AGAIN");
+    expect(status()).toBe("open");
+    expect(rows()).toBe(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect((await draftOf(b, id)).state).toBe("asking");
+
+    // Nothing was burned: the same request, confirmed again, hands the mandate over.
+    expect((await confirmRequest(b, pk, requestId)).status).toBe(200);
+    expect((await ask.wait()).mandate_id).toBe(id);
+    expect(rows()).toBe(1);
+    expect(status()).toBe("assigned");
+  });
+
   it("answers 404 to everyone but the mandate's owner", async () => {
     const id = await createDraft(b);
     const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });

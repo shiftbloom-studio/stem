@@ -467,22 +467,47 @@ export const mandates = (env: Env) =>
         const draft = await liveDraft(db, row.draftId, user.id);
         if (core.jti !== draft.id) throw bad("Prepare the mandate first.", "NOT_PREPARED");
         const taken = () => new APIError("CONFLICT", { code: "ALREADY_ASSIGNED", message: "This mandate already belongs to an agent." });
+        // Only a lost race answers ALREADY_ASSIGNED. Any other failure leaves nothing taken and says to try again.
+        const failed = (step: string, e: unknown) => {
+          console.error(`[stem] handing a mandate over failed at ${step}`, e);
+          return new APIError("SERVICE_UNAVAILABLE", { code: "TRY_AGAIN", message: "Something went wrong on our side and nothing was handed over. Confirm again in a moment." });
+        };
+        const putBack = () => query(env.DB, `update "mandateDraft" set "status" = 'open' where "id" = ?1 and "status" = 'assigned'`, draft.id).catch((e) => console.error("[stem] could not put a mandate back to open", e));
         // (1) open → assigned, as one conditional statement.
-        const won = await query<{ id: string }>(env.DB, `update "mandateDraft" set "status" = 'assigned' where "id" = ?1 and "status" = 'open' returning "id"`, draft.id);
+        const won = await query<{ id: string }>(env.DB, `update "mandateDraft" set "status" = 'assigned' where "id" = ?1 and "status" = 'open' returning "id"`, draft.id).catch(async (e) => { throw failed("take", e); });
         if (!won.length) throw taken();
         // (2) the mandate ID is the primary key of the mandate row.
         const at = new Date();
-        await db.create({
-          model: "mandate",
-          data: {
-            id: core.jti, userId: user.id, purpose: terms.purpose, rights: JSON.stringify(terms.rights), agentThumbprint: row.agentThumbprint, passkeyId: pk.id, status: "active", createdAt: at, expiresAt: new Date(core.exp * 1000),
-            name: draft.name, agentJwk: row.agentJwk, budget: JSON.stringify(terms.budget || {}), assignedAt: at, assignCountry: row.country ?? null,
-          },
-          forceAllowId: true,
-        }).catch(() => { throw taken(); });
+        try {
+          await db.create({
+            model: "mandate",
+            data: {
+              id: core.jti, userId: user.id, purpose: terms.purpose, rights: JSON.stringify(terms.rights), agentThumbprint: row.agentThumbprint, passkeyId: pk.id, status: "active", createdAt: at, expiresAt: new Date(core.exp * 1000),
+              name: draft.name, agentJwk: row.agentJwk, budget: JSON.stringify(terms.budget || {}), assignedAt: at, assignCountry: row.country ?? null,
+            },
+            forceAllowId: true,
+          });
+        } catch (e) {
+          // A row with this ID is the sign of a mandate that was handed over already; anything else is an outage.
+          if (/unique|primary key|constraint/i.test(String((e as Error)?.message ?? e))) throw taken();
+          await putBack();
+          throw failed("mandate row", e);
+        }
         // (3) the object opens once.
-        if (!(await mandateObject(env, core.jti).open(core.exp, core.budget || {}))) throw taken();
-        await db.update({ model: "mandateRequest", where: [{ field: "id", value: row.id }], update: { status: "approved", token, mandateId: core.jti, pendingFor: null } });
+        const opened = await mandateObject(env, core.jti).open(core.exp, core.budget || {}).catch(async (e) => {
+          await query(env.DB, `delete from "mandate" where "id" = ?1`, core.jti).catch(() => {});
+          await putBack();
+          throw failed("object", e);
+        });
+        if (!opened) throw taken();
+        const delivered = { status: "approved", token, mandateId: core.jti, pendingFor: null };
+        await db.update({ model: "mandateRequest", where: [{ field: "id", value: row.id }], update: delivered }).catch(() => db.update({ model: "mandateRequest", where: [{ field: "id", value: row.id }], update: delivered })).catch(async (e) => {
+          // The object is open and cannot be opened again, so this ID is spent: stop it, and say so.
+          await mandateObject(env, core.jti).revoke().catch(() => {});
+          await db.update({ model: "mandate", where: [{ field: "id", value: core.jti }], update: { status: "revoked", revokedAt: new Date() } }).catch(() => {});
+          await query(env.DB, `update "mandateDraft" set "status" = 'discarded' where "id" = ?1`, draft.id).catch(() => {});
+          throw failed("delivery", e);
+        });
         await mandateAudit(env, ctx.headers, { actor: user.id, action: "mandate.assign", targetId: core.jti, summary: "Handed a mandate to an agent", detail: { thumbprint: row.agentThumbprint, alg: agentAlg(JSON.parse(row.agentJwk)), passkey: pk.id } });
         return ctx.json({ approved: true, mandate_id: core.jti });
       }),
