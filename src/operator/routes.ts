@@ -16,7 +16,7 @@ import { mutationLimit } from "./limit";
 import { tooManyPage } from "../ui/operator/overview";
 import * as svc from "./service";
 import { overviewPage, type Base } from "../ui/operator/overview";
-import { appsPage, clientPage, disablePage, rotatePage, type ClientForm } from "../ui/operator/apps";
+import { appsPage, clientPage, disablePage, rotatePage, secretOnlyPage, type ClientForm } from "../ui/operator/apps";
 import { orgsPage, orgPage, removeMemberPage, type OrgQuery, type TeamForm } from "../ui/operator/orgs";
 import { peoplePage, personPage, endSessionPage, endAllPage, removeKeyPage, deletePage } from "../ui/operator/people";
 import { plural, type FieldError } from "../ui/operator/kit";
@@ -101,11 +101,14 @@ export function operatorRoutes() {
     }
     if (!made.ok) return appsView(c, { values, errors: [{ field: made.error === "invalid_app" ? "app" : "resources", message: made.detail || "That didn't work." }], status: 422, flash: false });
     const { _sealed: sealed, _resources: resources, client_secret: secret, ...created } = made.client as Record<string, unknown> & { client_id: string; client_secret?: string };
-    await log(c, { action: "client.create", targetType: "client", targetId: String(created.client_id), summary: `Created client for app ${values.app}`, detail: { app: values.app, sealed, resources } });
-    const d = await read.clientDetail(c.env, auth(c), String(created.client_id));
-    if (!d || !secret) return back(c, "/operator/apps", "ok", "Registered the client, but stem returned no secret. Rotate it to get one.");
+    // The secret exists now and can't be shown again. Nothing after this point may stop it reaching the page.
     secretHeaders(c);
-    return c.html(clientPage(await base(c, false), { ...d, canChange: true, secret: { value: String(secret), kind: "created" } }));
+    await log(c, { action: "client.create", targetType: "client", targetId: String(created.client_id), summary: `Created client for app ${values.app}`, detail: { app: values.app, sealed, resources } }).catch((e) => console.error("[operator] audit of client.create failed", e));
+    if (!secret) return back(c, "/operator/apps", "ok", "Registered the client, but stem returned no secret. Rotate it to get one.");
+    const d = await read.clientDetail(c.env, auth(c), String(created.client_id)).catch((e) => { console.error("[operator] reading the new client failed", e); return null; });
+    const shell = await base(c, false);
+    if (!d) return c.html(secretOnlyPage(shell, { name: values.name!, clientId: String(created.client_id), secret: String(secret), kind: "created" }));
+    return c.html(clientPage(shell, { ...d, canChange: true, secret: { value: String(secret), kind: "created" } }));
   });
 
   const client = async (c: C) => {
@@ -160,8 +163,9 @@ export function operatorRoutes() {
     if (!d) return c.notFound();
     if (!canChange(c)) return back(c, `/operator/apps/${encodeURIComponent(d.client.clientId)}`, "err", offNote);
     const secret = await svc.rotateSecret(c.env, auth(c), d.client.clientId);
-    await log(c, { action: "client.rotate_secret", targetType: "client", targetId: d.client.clientId, summary: `Rotated the secret of a client of app ${d.client.app}` });
     secretHeaders(c);
+    // The new secret exists and the old one is dead: a failing audit write must not keep it from the page.
+    await log(c, { action: "client.rotate_secret", targetType: "client", targetId: d.client.clientId, summary: `Rotated the secret of a client of app ${d.client.app}` }).catch((e) => console.error("[operator] audit of client.rotate_secret failed", e));
     return c.html(clientPage(await base(c, false), { ...d, canChange: true, secret: { value: secret, kind: "rotated" } }));
   });
 

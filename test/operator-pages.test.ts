@@ -163,6 +163,29 @@ describe("apps and clients", () => {
     expect(JSON.stringify(rows(env, `select * from "auditLog"`))).not.toContain(next);
   });
 
+  it("still shows a new or rotated secret when the audit write fails", async () => {
+    // A real failure: the database refuses these two audit rows.
+    db(env).exec(`create trigger no_secret_audit before insert on "auditLog" when new."action" in ('client.create', 'client.rotate_secret') begin select raise(abort, 'audit down'); end`);
+    try {
+      const made = await post("/operator/apps", { app: "audit-down", name: "Audit down web", redirect_uris: CB, skip_consent: "1" });
+      const html = await made.text();
+      expect(made.status).toBe(200);
+      expect(made.headers.get("cache-control")).toBe("no-store");
+      const first = secretOf(html);
+      const id = idOf(html);
+      expect(audits("client.create").some((a) => a.targetId === id)).toBe(false);
+      const rotated = await post(`/operator/apps/${id}/rotate`);
+      expect(rotated.status).toBe(200);
+      expect(rotated.headers.get("cache-control")).toBe("no-store");
+      const next = secretOf(await rotated.text());
+      expect(next).not.toBe(first);
+      const p = await person("audit.down@example.com");
+      expect((await login(p.b, { client_id: id, client_secret: next }, CB, "openid")).idToken.sub).toBe(p.user.id);
+    } finally {
+      db(env).exec(`drop trigger no_secret_audit`);
+    }
+  });
+
   it("switches a client off and on", async () => {
     const c = await newClient("toggle", "Toggle web");
     const p = await person("toggle.person@example.com");

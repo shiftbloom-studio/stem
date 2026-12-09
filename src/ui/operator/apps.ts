@@ -128,5 +128,20 @@ function rotateForm(b: Base, c: ClientRow) {
   });
 }
 
+/** The secret and nothing else: used when the client page can't be built after the secret exists. The secret must still reach the operator. */
+export function secretOnlyPage(b: Base, o: { name: string; clientId: string; secret: string; kind: "created" | "rotated" }) {
+  return operatorPage({
+    title: o.name,
+    nav: "apps",
+    email: b.email,
+    legal: b.legal,
+    body: `${crumbs([{ href: "/operator/apps", label: "Apps & clients" }, { label: o.name }])}
+${head({ eyebrow: "client", title: o.name, sub: "stem couldn't load the rest of this page, so only the secret is shown. Copy it now." })}
+${secretBlock({ secret: o.secret, title: o.kind === "created" ? "Client secret" : "New client secret", note: o.kind === "rotated" ? "The old secret no longer works. Give the app this one." : "Give it to the app now." })}
+<p class="actions"><a class="ob quiet" href="/operator/apps">Done, I've saved it</a></p>
+<p class="small">Client ID: <code class="mono">${esc(o.clientId)}</code></p>`,
+  });
+}
+
 export const disablePage = (b: Base, c: ClientRow) => confirmPage({ title: "Switch off client", nav: "apps", email: b.email, legal: b.legal, flash: b.flash, crumbs: crumbs([{ href: "/operator/apps", label: "Apps & clients" }, { href: `/operator/apps/${encodeURIComponent(c.clientId)}`, label: c.name }, { label: "Switch off" }]), form: disableForm(b, c) });
 export const rotatePage = (b: Base, c: ClientRow) => confirmPage({ title: "Rotate secret", nav: "apps", email: b.email, legal: b.legal, flash: b.flash, crumbs: crumbs([{ href: "/operator/apps", label: "Apps & clients" }, { href: `/operator/apps/${encodeURIComponent(c.clientId)}`, label: c.name }, { label: "Rotate secret" }]), form: rotateForm(b, c) });
