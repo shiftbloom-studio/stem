@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The few pages of the operator dashboard that exist so far: the step-up page, the 404, and the placeholder overview.
+// The pages of the operator dashboard that aren't part of its normal flow: the step-up page and the 404.
 import type { Env } from "../env";
 import { esc } from "../ui/html";
 import { page } from "../ui/layout";
@@ -20,16 +20,5 @@ export function stepUpPage(env: Env, o: { hasPasskey: boolean; next: string; use
   return page(
     { title: "Confirm it's you · operator · stem.", legal: ui(env).legal },
     `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">forbidden</span><h1 style="margin-top:14px">Confirm it's you<em>.</em></h1><p class="lead">${esc(why)} Sign in again with a passkey to go on.</p><p style="margin-top:24px">${action}</p></section>`,
-  );
-}
-
-/** Placeholder until the real overview ships. Proves the gate, the flash and the form protection. */
-export function overviewPage(env: Env, o: { email: string; csrf: string; flash: { kind: string; text: string } | null }) {
-  const flash = o.flash ? `<p class="panel" role="${o.flash.kind === "err" ? "alert" : "status"}" style="margin-top:24px">${esc(o.flash.text)}</p>` : "";
-  return page(
-    { title: "Overview · operator · stem.", legal: ui(env).legal },
-    `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">operator</span><h1 style="margin-top:14px">Overview<em>.</em></h1><p class="lead">Signed in as ${esc(o.email)}. The dashboard pages are on their way.</p>${flash}
-<form method="post" action="/operator" style="margin-top:24px"><input type="hidden" name="_csrf" value="${esc(o.csrf)}"><button class="btn ghost sm" type="submit">Check the form protection</button></form></section>`,
-    `<span class="small">${esc(o.email)}</span>`,
   );
 }

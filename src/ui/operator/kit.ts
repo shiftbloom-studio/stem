@@ -5,6 +5,8 @@
 import { esc } from "../html";
 import { page } from "../layout";
 
+export { esc };
+
 export type NavKey = "overview" | "apps" | "orgs" | "people";
 export type Flash = { kind: "ok" | "err" | "info"; text: string };
 
@@ -189,6 +191,18 @@ dialog.confirm::backdrop{background:rgba(26,18,22,.5)}
 dialog.confirm .actions{margin-top:var(--s4)}
 pre.json{margin:0;font:400 12.5px/1.55 var(--mono);background:var(--warm);border-radius:12px;padding:var(--s4);overflow-x:auto;max-height:18em}
 .pillrow{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+.inline{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin:0}
+.inline select{width:auto;min-width:8.5em}
+.cols{display:grid;gap:var(--s4);align-items:start}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+.stackv{display:grid;gap:var(--s4)}
+.stackv>.card+.card{margin-top:0}
+.chk-list{display:grid;gap:0}
+.op details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.op h3.mt{margin-top:var(--s5)}
+.op .mt{margin-top:var(--s4)}
+fieldset.fld{border:0;padding:0;margin:0}
+fieldset.fld legend{padding:0;margin-bottom:var(--s2)}
 `;
 
 const dateFmt = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");

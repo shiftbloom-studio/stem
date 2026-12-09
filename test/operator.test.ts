@@ -209,13 +209,20 @@ describe("the gate", () => {
 });
 
 describe("forms", () => {
+  /** A POST that changes something harmless and answers 303: ending the sessions of another person. */
+  const target = async (env: Env) => {
+    const t = await signIn(browser(env), "target@example.com");
+    return `/operator/people/${t.id}/sessions/end-all`;
+  };
+
   it("accept a POST with the right origin and token, and show the flash once", async () => {
     const env = makeEnv();
     const { b } = await freshOperator(env);
-    const csrf = tokenOf(await (await b.fetch("/operator")).text());
-    const r = await b.fetch("/operator", { method: "POST", body: form(csrf), headers: { "content-type": "application/x-www-form-urlencoded" } });
+    const path = await target(env);
+    const csrf = tokenOf(await (await b.fetch("/operator/people")).text());
+    const r = await b.fetch(path, { method: "POST", body: form(csrf), headers: { "content-type": "application/x-www-form-urlencoded" } });
     expect(r.status).toBe(303);
-    expect(r.headers.get("location")).toBe("/operator");
+    expect(r.headers.get("location")).toMatch(/^\/operator\/people\/[0-9a-f-]{36}$/);
     const cookie = r.headers.get("set-cookie")!;
     expect(cookie).toMatch(/^__Host-stem\.flash=/);
     expect(cookie).toMatch(/Path=\/(;|$)/i);
@@ -224,17 +231,18 @@ describe("forms", () => {
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/Secure/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
-    const next = await b.fetch("/operator");
-    expect(await next.text()).toContain("The form protection passed");
+    const next = await b.fetch(r.headers.get("location")!);
+    expect(await next.text()).toContain(`role="status"><p>Ended 1 session`);
     expect(next.headers.get("set-cookie")).toMatch(/__Host-stem\.flash=;|Max-Age=0/i);
-    expect(await (await b.fetch("/operator")).text()).not.toContain("The form protection passed");
+    expect(await (await b.fetch(r.headers.get("location")!)).text()).not.toContain(`role="status"><p>Ended 1 session`);
   });
 
   it("refuse what the three checks catch", async () => {
     const env = makeEnv();
     const { b } = await freshOperator(env);
-    const csrf = tokenOf(await (await b.fetch("/operator")).text());
-    const post = (headers: Record<string, string>, token: string | null = csrf) => raw(b, "/operator", { method: "POST", headers, body: form(token) });
+    const path = await target(env);
+    const csrf = tokenOf(await (await b.fetch("/operator/people")).text());
+    const post = (headers: Record<string, string>, token: string | null = csrf) => raw(b, path, { method: "POST", headers, body: form(token) });
     const own = { origin: ORIGIN };
     expect((await post(own)).status).toBe(303);
     // Token
@@ -260,11 +268,12 @@ describe("forms", () => {
     const env = makeEnv();
     const first = await freshOperator(env);
     const second = await freshOperator(env, "other@example.com");
-    const t1 = tokenOf(await (await first.b.fetch("/operator")).text());
-    const t2 = tokenOf(await (await second.b.fetch("/operator")).text());
+    const path = await target(env);
+    const t1 = tokenOf(await (await first.b.fetch("/operator/people")).text());
+    const t2 = tokenOf(await (await second.b.fetch("/operator/people")).text());
     expect(t1).not.toBe(t2);
-    expect((await raw(second.b, "/operator", { method: "POST", headers: { origin: ORIGIN }, body: form(t1) })).status).toBe(403);
-    expect((await raw(second.b, "/operator", { method: "POST", headers: { origin: ORIGIN }, body: form(t2) })).status).toBe(303);
+    expect((await raw(second.b, path, { method: "POST", headers: { origin: ORIGIN }, body: form(t1) })).status).toBe(403);
+    expect((await raw(second.b, path, { method: "POST", headers: { origin: ORIGIN }, body: form(t2) })).status).toBe(303);
     const sessionId = rows<{ id: string }>(env, `select "id" from "session" order by "createdAt" desc`).map((s) => s.id);
     expect(await Promise.all(sessionId.map((id) => csrfToken(env, id)))).toContain(t1);
   });

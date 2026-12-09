@@ -7,6 +7,7 @@ import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
 import { browserOf } from "../ua";
+import { operator } from "./operator";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -454,5 +455,5 @@ async function landing() {
 }
 
 const mandateHelpers = { $fetch: client.$fetch as never, $, fail, busy, li, fmt };
-const pages: Record<string, () => unknown> = { "sign-in": signIn, account, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
+const pages: Record<string, () => unknown> = { "sign-in": signIn, account, operator, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
 pages[document.body.dataset.page || ""]?.();
