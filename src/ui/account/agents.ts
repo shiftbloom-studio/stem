@@ -93,7 +93,7 @@ export function agentsPage(b: Base, o: { entries: Entry[]; apps: MandateApps; no
 export function askBlock(d: Pick<Draft, "state" | "asking" | "id">, csrf: string) {
   if (d.state === "asking" && d.asking) {
     const a = d.asking;
-    return `<div class="asking-box" id="ask-status" data-ask="${esc(a.request_id)}" aria-live="polite"><p>${badge(shown("asking", null, 0))} <strong>An agent is asking now:</strong> ${words(a.words)}, ${where(a)}.</p>
+    return `<div class="asking-box" id="ask-status" data-ask="${esc(a.request_id)}" aria-live="polite"><p><strong>An agent is asking now:</strong></p>${words(a.words)}<p class="small">Asked ${where(a)}.</p>
 <div class="actions"><a class="ob" href="${esc(confirmHref(a))}">Review and confirm</a><form method="post" action="/account/agents/${encodeURIComponent(d.id)}/not-mine" class="inline">${hidden("_csrf", csrf)}<button class="ob quiet" type="submit">Not my agent</button></form></div></div>`;
   }
   return `<div id="ask-status" aria-live="polite"><p class="live-note">${badge(shown("open", null, 0))} <strong>No agent has asked yet.</strong> When one does, it shows up here and you confirm it with your passkey.</p></div>`;

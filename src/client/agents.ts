@@ -50,12 +50,13 @@ function watchDraft(h: Helpers) {
     const when = a.at ? new Date(a.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
     let from = "";
     try { from = a.country ? new Intl.DisplayNames(["en"], { type: "region" }).of(a.country.toUpperCase()) || a.country : ""; } catch { from = a.country || ""; }
-    p.append(el("strong", "An agent is asking now:"), " ", words, `${when ? `, ${when}` : ""}${from ? `, from ${from}` : ""}.`);
+    p.append(el("strong", "An agent is asking now:"));
+    const small = el("p", `Asked ${when}${from ? `, from ${from}` : ""}.`, "small");
     const link = el("a", "Review and confirm", "ob");
     link.href = confirmHref(a);
     const row = el("div", undefined, "actions");
     row.append(link);
-    paint([p, row]);
+    paint([p, words, small, row]);
   };
   const ended = (text: string, href: string, label: string) => {
     const p = el("p", text + " ");

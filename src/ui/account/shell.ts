@@ -39,7 +39,8 @@ const accountCss = `
 .needs{border:1px solid var(--root);background:var(--blush);border-radius:16px;padding:var(--s5)}
 .needs h2{margin-bottom:var(--s3)}
 .needs .list li{border-top-color:rgba(200,16,64,.25)}
-.words{font:500 clamp(18px,4.6vw,24px)/1.35 var(--mono);letter-spacing:.01em;overflow-wrap:anywhere}
+.words{font:500 15px/1.4 var(--mono);overflow-wrap:anywhere}
+.asking-box .words{display:block;font-size:clamp(18px,5vw,24px);margin:var(--s2) 0}
 .idbox{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;background:var(--warm);border-radius:16px;padding:var(--s4) var(--s5)}
 .idbox code{flex:1 1 18em;min-width:0;font:500 clamp(14px,3.9vw,17px)/1.5 var(--mono);overflow-wrap:anywhere;word-break:break-all;user-select:all}
 pre.cmd{margin:0;font:400 13px/1.6 var(--mono);background:var(--ink);color:#fff;border-radius:12px;padding:var(--s4);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
