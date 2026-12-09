@@ -61,6 +61,10 @@ describe("contrast (WCAG AA)", () => {
     ["button on paper", solid("btn"), paper],
     ["button on panel", solid("btn"), solid("warm")],
     ["ghost outline on paper", solid("ink"), paper],
+    ["input border on field", on("ink60", solid("field")), solid("field")],
+    ["input border on paper", on("ink60", solid("field")), paper],
+    ["input border on panel", on("ink60", solid("field")), solid("warm")],
+    ["focus border on field", solid("bloom"), solid("field")],
   ];
   it.each(nonText)("%s is at least 3:1", (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
@@ -76,5 +80,13 @@ describe("contrast (WCAG AA)", () => {
     expect(css).toMatch(/\.btn\{[^}]*background:var\(--btn\);color:#fff/);
     expect(css).toMatch(/\.btn:hover\{background:var\(--btn-hover\)/);
     expect(css).toMatch(/\.btn\[disabled\]\{background:var\(--btn-off\)/);
+  });
+
+  it("wires the ghost button states, the focus ring and the input border to the tokens", () => {
+    expect(css).toMatch(/\.btn\.ghost:hover\{background:var\(--ink\);color:#fff\}/);
+    expect(css).toMatch(/\.btn\.ghost:active\{background:var\(--ink60\);color:#fff\}/);
+    expect(css).toMatch(/\.btn\.ghost\[disabled\]\{background:transparent;color:var\(--ink60\)/);
+    expect(css).toMatch(/button:focus-visible\{outline:2px solid var\(--root\)/);
+    expect(css).toMatch(/input,textarea,select\{[^}]*border:1px solid var\(--ink60\)/);
   });
 });
