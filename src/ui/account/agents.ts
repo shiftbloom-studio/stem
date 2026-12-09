@@ -176,8 +176,8 @@ export function detailPage(b: Base, o: { m: Assigned; trail: Step[]; apps: Manda
     ["Rights", `<ul class="plain">${m.rights.map((r) => `<li>${esc(rightWords(r, apps))}</li>`).join("")}</ul>`],
     ["Lifetime", `${m.assigned_at ? `confirmed ${stamp(m.assigned_at)} · ` : ""}${m.revoked_at ? `stopped ${stamp(m.revoked_at)}` : `ends ${stamp(m.expires_at)}${live ? ` (in ${esc(left(end, now))})` : ""}`}`],
     ...budgetRows.map(([k, v]) => [k, v] as [string, string]),
-    ["Helpers", m.del_max_depth ? `up to ${plural(m.del_max_depth, "level")} down` : "none: it works alone"],
   ];
+  if (m.del_max_depth !== null) pairs.push(["Helpers", m.del_max_depth ? `up to ${plural(m.del_max_depth, "level")} down` : "none: it works alone"]);
   if (m.agent) pairs.push(["Agent key", `${m.agent.words?.length ? `${words(m.agent.words)} ` : ""}<span class="mono dim">${esc(m.agent.thumbprint.slice(0, 8))}…</span>${m.agent.country ? `, asked from ${esc(countryName(m.agent.country))}` : ""}`]);
   if (sig) pairs.push(["Signatures", sig]);
   const helpers = new Map<string, { depth: number; holder: string; n: number; last: number }>();

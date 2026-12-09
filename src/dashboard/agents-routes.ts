@@ -19,6 +19,9 @@ import { baseOf, database, html, type AccountApp, type C } from "./common";
 
 const ID = /^[0-9a-f-]{36}$/i;
 
+/** How the pages reach the mandate endpoints. Tests hand in their own. */
+export type Sender = (c: C) => Send;
+
 /** Sends a request to stem's own endpoints, as the signed-in person, without leaving the Worker. */
 export const sendAs: Sender = (c) => async (method, path, o) => {
   const origin = new URL(c.env.STEM_URL).origin;
@@ -30,8 +33,6 @@ export const sendAs: Sender = (c) => async (method, path, o) => {
   const res = await createAuth(c.env, c.executionCtx as never).handler(new Request(url, { method, headers, body: method === "POST" ? JSON.stringify(o?.body ?? {}) : undefined }));
   return { status: res.status, body: await res.json().catch(() => null) };
 };
-/** How the pages reach the mandate endpoints. Tests hand in their own. */
-export type Sender = (c: C) => Send;
 const api = (c: C, send: Sender = sendAs) => mandates(send(c));
 
 const failed = (r: Extract<Result<unknown>, { ok: false }>) => r.message;

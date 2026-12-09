@@ -66,7 +66,7 @@ export function fromMandate(apps: AppDef[], m: Detail): FormValues {
     if (m.terms) { ttl = m.terms.ttl; depth = m.terms.del_max_depth; budget = m.terms.budget; if (m.terms.rights.length) rights = m.terms.rights; }
   } else {
     ttl = Math.round((Date.parse(m.expires_at) - Date.parse(m.assigned_at || m.created_at)) / 1000);
-    depth = m.del_max_depth;
+    depth = m.del_max_depth ?? 0;
     budget = m.budget || {};
   }
   if (ttl > 0) { if (ttl > 7 * D) v.ttl_long = String(nearest(LONG_LIFETIMES, ttl)); else v.ttl = String(nearest(LIFETIMES, ttl)); }

@@ -44,7 +44,8 @@ export type Assigned = {
   purpose: string;
   state: State;
   rights: Right[];
-  del_max_depth: number;
+  /** How many levels of helpers it may start. The server leaves it out of this answer today, so it can be missing. */
+  del_max_depth: number | null;
   created_at: string;
   assigned_at: string | null;
   expires_at: string;
@@ -126,7 +127,7 @@ export const detail = (v: unknown): Detail => {
   if (o.kind !== "mandate") return draft(v);
   const g = obj(o.agent), p = obj(o.passkey);
   return {
-    kind: "mandate", id: text(o.id), name: textOrNull(o.name), purpose: text(o.purpose), state: text(o.state) as State, rights: list(o.rights).map(right), del_max_depth: num(o.del_max_depth),
+    kind: "mandate", id: text(o.id), name: textOrNull(o.name), purpose: text(o.purpose), state: text(o.state) as State, rights: list(o.rights).map(right), del_max_depth: numOrNull(o.del_max_depth),
     created_at: text(o.created_at), assigned_at: textOrNull(o.assigned_at), expires_at: text(o.expires_at), revoked_at: textOrNull(o.revoked_at), budget: budget(o.budget), remaining: budget(o.remaining), calls: numOrNull(o.calls),
     agent: o.agent && typeof o.agent === "object" ? { thumbprint: text(g.thumbprint), words: Array.isArray(g.words) ? strings(g.words) : null, alg: textOrNull(g.alg), country: textOrNull(g.country) } : null,
     passkey: o.passkey && typeof o.passkey === "object" ? { id: text(p.id), name: textOrNull(p.name), alg: textOrNull(p.alg) } : null,

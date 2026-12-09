@@ -370,6 +370,9 @@ describe("the agents pages", () => {
     escaped(html);
     // A stopped one has no stop button.
     expect(detailPage(b, { m: { ...m, state: "revoked", revoked_at: iso(NOW) }, trail: [], apps, now: NOW })).not.toContain("data-confirm=");
+    // The server may leave the helper levels out of an assigned mandate's answer; the page then says nothing about them.
+    expect(html).toContain("up to 1 level down");
+    expect(detailPage(b, { m: { ...m, del_max_depth: null }, trail: [], apps, now: NOW })).not.toContain("Helpers</dt>");
   });
   it("ask twice before stopping or throwing away, as a page that also works in a dialog", () => {
     const stop = stopPage(b, { m: { id: ID3, kind: "mandate", name: "Screenshot bot", purpose: "x", calls: 214 } });
@@ -489,11 +492,11 @@ describe("the agents area, end to end with a stand-in server", () => {
   });
 
   it("creates a mandate and lands on the page with its ID", async () => {
-    const r = await post("/account/agents/new", { name: "Night run", purpose: "Publish tonight's screenshots", a0_act: ["upload"], a0_prefix: "screens/", a0_max: String(10 * MB), preset: "quick", ttl: "3600", helpers: "0", bytes: String(100 * MB), calls: "100" });
+    const r = await post("/account/agents/new", { name: "Night run", purpose: "Publish tonight's screenshots", a0_act: ["upload", "list"], a0_prefix: "screens/", a0_max: String(10 * MB), preset: "quick", ttl: "3600", helpers: "0", bytes: String(100 * MB), calls: "100" });
     expect(r.status).toBe(303);
     expect(r.headers.get("location")).toBe(`/account/agents/${ID1}`);
     const sent = calls.find((c) => c.path === "/mandates/create")!;
-    expect(sent.body).toEqual({ name: "Night run", terms: { authorization_details: [{ type: "stem_mandate", locations: [DROP], actions: ["upload"], path_prefix: "screens/", max_bytes: 10 * MB }], purpose: "Publish tonight's screenshots", ttl: 3600, del_max_depth: 0, budget: { bytes: 100 * MB, calls: 100 } } });
+    expect(sent.body).toEqual({ name: "Night run", terms: { authorization_details: [{ type: "stem_mandate", locations: [DROP], actions: ["upload", "list"], path_prefix: "screens/", max_bytes: 10 * MB }], purpose: "Publish tonight's screenshots", ttl: 3600, del_max_depth: 0, budget: { bytes: 100 * MB, calls: 100 } } });
     const page = await (await call(`/account/agents/${ID1}`)).text();
     expect(page).toContain(`<code id="mandate-id">${ID1}</code>`);
     expect(page).toContain(`--mandate ${ID1}`);
