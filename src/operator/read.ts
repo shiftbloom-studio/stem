@@ -67,7 +67,7 @@ export async function overview(env: Env, now = Date.now()) {
   }
   signals.push(passKey > 0 ? { label: "Pass key", kind: "ok", text: "Today's key exists" } : { label: "Pass key", kind: "off", text: "None for today yet", note: "Created with the first pass of the day." });
   const cleanupAt = lastCleanup[0]?.at ?? null;
-  signals.push(cleanupAt === null ? { label: "Daily cleanup", kind: "off", text: "Hasn't run yet", note: "The cron trigger runs it once a day." } : now - cleanupAt > 36 * 3600 * 1000 ? { label: "Daily cleanup", kind: "warn", text: "Overdue", note: "The last run was more than 36 hours ago. Check the cron trigger." } : { label: "Daily cleanup", kind: "ok", text: "Ran in the last 36 hours" });
+  signals.push(cleanupAt === null ? { label: "Daily cleanup", kind: "off", text: "Hasn't run yet", note: "The cron trigger runs it once a day." } : now - cleanupAt > 36 * 3600 * 1000 ? { label: "Daily cleanup", kind: "warn", text: "Overdue", note: "The last run was more than 36 hours ago. Check the cron trigger." } : { label: "Daily cleanup", kind: "ok", text: "Ran within 36 hours" });
   signals.push(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? { label: "Bot check", kind: "ok", text: "Turnstile is on" } : { label: "Bot check", kind: "off", text: "Turnstile is off", note: "Optional. Set both Turnstile variables to turn it on." });
   signals.push(env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32 ? { label: "Operator token", kind: "ok", text: "Set" } : { label: "Operator token", kind: "warn", text: "Not set or too short", note: "Client changes are switched off here and in the operator API." });
 
