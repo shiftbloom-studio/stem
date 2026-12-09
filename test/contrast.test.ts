@@ -86,7 +86,9 @@ describe("contrast (WCAG AA)", () => {
     expect(css).toMatch(/\.btn\.ghost:hover\{background:var\(--ink\);color:#fff\}/);
     expect(css).toMatch(/\.btn\.ghost:active\{background:var\(--ink60\);color:#fff\}/);
     expect(css).toMatch(/\.btn\.ghost\[disabled\]\{background:transparent;color:var\(--ink60\)/);
-    expect(css).toMatch(/button:focus-visible\{outline:2px solid var\(--root\)/);
+    expect(css).toMatch(/button:focus-visible,#resend-check:focus-visible\{outline:2px solid var\(--root\)/);
+    expect(css).toMatch(/\.btn\.ghost\[aria-disabled=true\]\{color:var\(--ink60\);box-shadow:inset 0 0 0 1px var\(--ink60\)\}/);
+    expect(css).toMatch(/\.btn\.ghost\[aria-disabled=true\]:hover\{background:transparent;color:var\(--ink60\)\}/);
     expect(css).toMatch(/input,textarea,select\{[^}]*border:1px solid var\(--ink60\)/);
   });
 });
