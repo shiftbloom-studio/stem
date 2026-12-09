@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+import { describe, it, expect } from "vitest";
+import { DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure } from "../src/client/signin-helpers";
+import { SEND_INTERVAL_MS } from "../src/limits";
+
+describe("sign-in helpers", () => {
+  it("formats a countdown, rounding up", () => {
+    expect(formatCountdown(60_000)).toBe("1:00");
+    expect(formatCountdown(59_001)).toBe("1:00");
+    expect(formatCountdown(42_000)).toBe("0:42");
+    expect(formatCountdown(1)).toBe("0:01");
+    expect(formatCountdown(0)).toBe("0:00");
+    expect(formatCountdown(-5)).toBe("0:00");
+  });
+
+  it("works out when the next send may happen", () => {
+    expect(nextSendAt(1_000)).toBe(1_000 + DEFAULT_RESEND_MS);
+    expect(remainingMs(nextSendAt(1_000, 5_000), 3_000)).toBe(3_000);
+    expect(remainingMs(10, 99)).toBe(0);
+  });
+
+  it("matches the server's interval, so the page never promises sooner than the limiter allows", () => {
+    expect(DEFAULT_RESEND_MS).toBe(SEND_INTERVAL_MS);
+  });
+
+  it("labels the control by what it can do now", () => {
+    expect(resendLabel(42_000)).toBe("Send a new code in 0:42");
+    expect(resendLabel(0)).toBe("Send a new code");
+    expect(resendAnnouncement(60_000)).toMatch(/in a minute/);
+    expect(resendAnnouncement(20_000)).toMatch(/in 20 seconds/);
+  });
+
+  it("keeps the limiter's words and tells the daily lockout from the short wait", () => {
+    const wait = sendFailure({ code: "EMAIL_RATE_LIMITED", status: 429, message: "We just sent a code. Wait a minute before asking for another." });
+    expect(wait).toEqual({ message: "We just sent a code. Wait a minute before asking for another.", retry: "later" });
+    expect(sendFailure({ code: "EMAIL_RATE_LIMITED", status: 429, message: "That's a lot of codes for one day. Try again tomorrow." }).retry).toBe("tomorrow");
+    expect(sendFailure({ status: 429 }).retry).toBe("later");
+    expect(sendFailure(null).message).toMatch(/couldn't send/);
+  });
+
+  it("has copy for the codes stem produces and none for strangers", () => {
+    for (const c of ["USER_NOT_FOUND", "INVALID_EMAIL", "INVALID_OTP_TYPE", "PASSKEY_NOT_FOUND", "SESSION_EXPIRED", "RATE_LIMITED"]) expect(messageForCode(c)).toBeTruthy();
+    expect(messageForCode("SOMETHING_ELSE")).toBeUndefined();
+    expect(messageForCode(undefined)).toBeUndefined();
+  });
+
+  it("calls a passkey prompt timed out only after it sat for a while", () => {
+    const err = { status: 400, message: "auth cancelled" };
+    expect(passkeyTimedOut(err, PASSKEY_IDLE_MS + 1)).toBe(true);
+    expect(passkeyTimedOut(err, 2_000)).toBe(false);
+    expect(passkeyTimedOut({ message: "network down" }, 60_000)).toBe(false);
+  });
+});
