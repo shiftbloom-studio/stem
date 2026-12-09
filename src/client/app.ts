@@ -330,6 +330,8 @@ function signIn() {
         await new Promise((r) => setTimeout(r, 200));
       }
       const res = await requestCode(captcha);
+      // Whatever the answer, the widget has done its job: tuck it away until the next resend needs it.
+      putWidgetBack();
       if (res.error) {
         const f = sendFailure(res.error as ApiError);
         fail(f.message, otp);
@@ -390,7 +392,7 @@ function signIn() {
     if (i.value.length === 6) codeForm?.requestSubmit();
   });
 
-  $("restart")?.addEventListener("click", () => { stopWait(); forgetCode(); putWidgetBack(); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
+  $("restart")?.addEventListener("click", () => { stopWait(); forgetCode(); putWidgetBack(); announce(""); fail(null); show(codeForm, false); show(startStep); $<HTMLInputElement>("email")?.focus(); });
 
   // Reloaded on the code step: the person still holds a code, so bring that step back with its countdown.
   let saved: string | null = null;
