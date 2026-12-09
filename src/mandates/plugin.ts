@@ -149,9 +149,11 @@ export function coseToJwk(stored: string): JWK {
     return b64u(v);
   };
   const kty = key.get(1), crv = key.get(-1), alg = key.get(3);
-  if (kty === 2 && crv === 1) return { kty: "EC", crv: "P-256", x: bytes(-2), y: bytes(-3) };
-  if (kty === 1 && crv === 6) return { kty: "OKP", crv: "Ed25519", x: bytes(-2) };
-  if (kty === 3) return { kty: "RSA", n: bytes(-1), e: bytes(-2) };
+  // The alg label must match the key type: registration (SimpleWebAuthn) refuses keys without a numeric alg, so every
+  // stored key has one. An RSA key with PS256 (-37) would otherwise be offered and then fail as a wrong signature.
+  if (kty === 2 && crv === 1 && alg === -7) return { kty: "EC", crv: "P-256", x: bytes(-2), y: bytes(-3) };
+  if (kty === 1 && crv === 6 && alg === -8) return { kty: "OKP", crv: "Ed25519", x: bytes(-2) };
+  if (kty === 3 && alg === -257) return { kty: "RSA", n: bytes(-1), e: bytes(-2) };
   if (kty === 7 && typeof alg === "number" && COSE_ML_DSA[alg]) return { kty: "AKP", alg: COSE_ML_DSA[alg], pub: bytes(-1) };
   throw new UnsupportedPasskey("unsupported passkey key type");
 }

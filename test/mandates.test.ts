@@ -8,7 +8,7 @@ import { createHash, createPublicKey, randomBytes, generateKeyPairSync, sign as 
 import { SignJWT, generateKeyPair, exportJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
-import { MAX_DEPTH, coseToJwk } from "../src/mandates/plugin";
+import { MAX_DEPTH, coseToJwk, UnsupportedPasskey } from "../src/mandates/plugin";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
 import { verifyMandate, verifyHumanProof, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
 // @ts-expect-error plain JS module
@@ -489,6 +489,9 @@ describe("mandates: ML-DSA passkeys", () => {
       const jwk = coseToJwk(k.cose.toString("base64"));
       expect(jwk).toEqual({ kty: "AKP", alg, pub: (createPublicKey(k.key).export({ format: "jwk" }) as { pub: string }).pub });
     }
+    // An RSA key is taken only with RS256 (-257): {1: 3 (RSA), 3: -37 (PS256), -1: n, -2: e} is not.
+    const ps256 = Buffer.concat([Buffer.from([0xa4, 0x01, 0x03, 0x03]), cborNeg(-37), Buffer.from([0x20]), cborBytes(randomBytes(256)), Buffer.from([0x21, 0x43, 0x01, 0x00, 0x01])]);
+    expect(() => coseToJwk(ps256.toString("base64"))).toThrow(UnsupportedPasskey);
   });
 
   it("signs a mandate with an ML-DSA-44 passkey, and apps accept it", async () => {
