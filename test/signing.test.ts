@@ -1,7 +1,7 @@
 // SIGNING_ALG: ML-DSA-65 signed by Better Auth itself (jwt plugin + oauth-provider), and the staged rollout
 // between EdDSA and ML-DSA-65. Runs on Node, where jose has ML-DSA natively; the Workers side is covered by
 // the wrangler dev run described in the spike report.
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { createLocalJWKSet, jwtVerify, decodeProtectedHeader, decodeJwt, type JSONWebKeySet } from "jose";
 import type { DatabaseSync } from "node:sqlite";
@@ -58,6 +58,7 @@ describe("SIGNING_ALG parsing", () => {
 });
 
 describe("ML-DSA-65 through Better Auth", () => {
+  afterEach(() => { vi.useRealTimers(); });
   let env: Env, b: Browser, client: { client_id: string; client_secret: string };
   beforeAll(async () => ({ env, b, client } = await setup("ML-DSA-65")));
 
@@ -129,5 +130,32 @@ describe("ML-DSA-65 through Better Auth", () => {
     expect(decodeProtectedHeader(token).alg).toBe("ML-DSA-65");
     const r = await b.fetch("/api/v1/orgs", { headers: { authorization: `Bearer ${token}` } });
     expect(r.status).toBe(200);
+  });
+
+  it("publishes the next key a week before it signs, then switches when the old one expires", async () => {
+    const day = 24 * 3600 * 1000;
+    const kid = (t: string) => decodeProtectedHeader(t).kid as string;
+    const t0 = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: t0 });
+    const current = kid(await clientCredentials(b, client));
+    const keys = async () => (await jwksOf(b)).keys.map((k) => k.kid);
+    // 60 days in (rotation at 90): nothing new yet.
+    vi.setSystemTime(t0 + 60 * day);
+    expect(kid(await clientCredentials(b, client))).toBe(current);
+    expect(await keys()).toEqual([current]);
+    // 84 days in: the successor is published, the old key still signs.
+    vi.setSystemTime(t0 + 84 * day);
+    expect(kid(await clientCredentials(b, client))).toBe(current);
+    const published = await keys();
+    expect(published).toHaveLength(2);
+    expect(published).toContain(current);
+    const next = published.find((k) => k !== current)!;
+    // Asking again does not publish a third key.
+    await clientCredentials(b, client);
+    expect(await keys()).toHaveLength(2);
+    // 91 days in: the old key has expired, the successor signs, the old one stays published for the grace period.
+    vi.setSystemTime(t0 + 91 * day);
+    expect(kid(await clientCredentials(b, client))).toBe(next);
+    expect((await keys()).sort()).toEqual([current, next].sort());
   });
 });
