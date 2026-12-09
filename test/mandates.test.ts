@@ -598,6 +598,7 @@ describe("mandates: size of a full chain", () => {
     console.log("[mandate chain sizes]", JSON.stringify(result));
     expect(result.typical.tokens).toBe(MAX_DEPTH + 1);
     expect(result.typical.headers).toBeLessThan(16_384);
+    expect(result.mlDsa44Passkey.headers).toBeLessThan(16_384);
   });
 });
 
