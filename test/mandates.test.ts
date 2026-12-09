@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash, randomBytes, generateKeyPairSync, sign as nodeSign, type KeyObject } from "node:crypto";
-import { SignJWT, generateKeyPair, exportJWK, decodeJwt, type JWK, type JSONWebKeySet } from "jose";
+import { SignJWT, generateKeyPair, exportJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
@@ -45,6 +45,7 @@ function makeEnv(extra: Partial<Env> = {}): Env {
     EMAIL_FROM: "stem <login@stem.test>",
     STEM_URL: ORIGIN,
     BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
+    SIGNING_ALG: process.env.STEM_TEST_SIGNING_ALG,
     MANDATE: fakeNamespace() as never,
     MANDATE_APPS: JSON.stringify({ [DROP]: { name: "drop", actions: { upload: "Upload files", list: "See the files it uploaded", delete: "Delete the files it uploaded" } } }),
     ...extra,
@@ -124,6 +125,8 @@ async function approvedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<
   expect(ok.status).toBe(200);
   const c = (await (await agentPost(env, "/api/auth/mandates/collect", { request_id: req.request_id })).json()) as { status: string; mandate: string };
   expect(c.status).toBe("approved");
+  // mandates.mldsa.test.ts runs this whole file with the root signed by ML-DSA-65.
+  if (process.env.STEM_TEST_SIGNING_ALG) expect(decodeProtectedHeader(c.mandate).alg).toBe(process.env.STEM_TEST_SIGNING_ALG.split(",")[0]);
   return { chain: [c.mandate], key: agent, id: decodeJwt(c.mandate).jti as string };
 }
 
