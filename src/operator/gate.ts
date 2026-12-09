@@ -67,7 +67,8 @@ async function enterOnce(c: C, signedInAtMs: number) {
 
 // ---------- CSRF ----------
 
-const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+// base64 only ever has "=" as padding at the end, so dropping every "=" drops exactly the padding.
+const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 
 const hmac = async (key: ArrayBuffer | Uint8Array, data: string) =>
   crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), new TextEncoder().encode(data));

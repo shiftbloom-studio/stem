@@ -15,8 +15,8 @@ export type AuditRow = { id: string; at: number; actor: string; action: string; 
 /** What audit() needs from a request: the bindings, and the cf-ray header that links to Cloudflare's logs. */
 type Ctx = { env: Env; req: { header(name: string): string | undefined } };
 
-/** Free text from callers (an app name, say) may hold an address. Rows never keep one. */
-const EMAIL = /[^\s@<>"',;:()]+@[^\s@<>"',;:()]+/g;
+/** Free text from callers (an app name, say) may hold an address. Rows never keep one. The lengths are an address's own limits, and keep the match linear. */
+const EMAIL = /[^\s@<>"',;:()]{1,64}@[^\s@<>"',;:()]{1,255}/g;
 export const maskEmails = (s: string) => s.replace(EMAIL, "[email]");
 
 /** Writes one row. Call it after the change succeeded, inside the same request. */
