@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { oauthProviderOpenIdConfigMetadata, oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import type { Env } from "./env";
 import { createAuth, type Exec } from "./auth";
-import { publishSigningKeys } from "./signing";
+import { ensureSigningKeys, SigningUnavailable } from "./signing";
 import { apiRoutes } from "./api";
 import { handleFonts } from "./assets";
 import { faviconSvg } from "./bloom";
@@ -96,9 +96,17 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const { success } = await c.env.AUTH_RL.limit({ key: c.req.header("cf-connecting-ip") || "unknown" });
     if (!success) return c.json({ code: "RATE_LIMITED", message: "Too many attempts. Wait a minute, then try again." }, 429);
   }
-  // Every SIGNING_ALG entry gets its key before the JWKS is read or a token is signed (src/signing.ts).
-  if ((c.req.method === "GET" && path === "/api/auth/jwks") || (c.req.method === "POST" && path === "/api/auth/oauth2/token")) await publishSigningKeys(createAuth(c.env, c.executionCtx as never), c.env).catch((e) => console.error("[stem] publishing signing keys failed", e));
-  const res = await createAuth(c.env, c.executionCtx as never).handler(c.req.raw);
+  // One guard for everything Better Auth serves, the mandate routes and token endpoints included: every SIGNING_ALG entry
+  // has its key before anything can sign. If not, nothing reaches Better Auth, whose fallback would sign with another
+  // algorithm (src/signing.ts).
+  const auth = createAuth(c.env, c.executionCtx as never);
+  try {
+    await ensureSigningKeys(auth, c.env);
+  } catch (e) {
+    if (!(e instanceof SigningUnavailable)) throw e;
+    return c.json({ error: "temporarily_unavailable", error_description: "Token signing is not available right now." }, 503, { "cache-control": "no-store", "retry-after": "60" });
+  }
+  const res = await auth.handler(c.req.raw);
   if (!res.headers.has("cache-control")) {
     const r = new Response(res.body, res);
     r.headers.set("cache-control", "no-store");
@@ -259,7 +267,7 @@ app.onError((e, c) => {
 async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
   ctx.waitUntil(
     (async () => {
-      await publishSigningKeys(createAuth(env, ctx), env).catch((e) => console.error("[stem] publishing signing keys failed", e));
+      await ensureSigningKeys(createAuth(env, ctx), env).catch((e) => console.error("[stem] cron: signing keys", e));
       const db = (await createAuth(env, ctx).$context).adapter;
       const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)) };
       console.log("[stem] cleanup", JSON.stringify(counts));

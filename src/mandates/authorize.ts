@@ -7,6 +7,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { JSONWebKeySet } from "jose";
 import type { Env } from "../env";
 import { createAuth } from "../auth";
+import { ensureSigningKeys } from "../signing";
 import { verifyMandate, allows, MandateError, type Right, type Budget } from "./verify";
 import type { Outcome, MandateStatus } from "./object";
 import type { MandateRow } from "./plugin";
@@ -42,7 +43,9 @@ let cached: { at: number; jwks: JSONWebKeySet } | null = null;
 /** stem's own public keys. Cached per isolate for a minute; a rotation shows up within that. */
 async function ownJwks(env: Env): Promise<JSONWebKeySet> {
   if (cached && Date.now() - cached.at < 60_000) return cached.jwks;
-  const jwks = (await createAuth(env).api.getJwks()) as unknown as JSONWebKeySet;
+  const auth = createAuth(env);
+  await ensureSigningKeys(auth, env);
+  const jwks = (await auth.api.getJwks()) as unknown as JSONWebKeySet;
   cached = { at: Date.now(), jwks };
   return jwks;
 }

@@ -8,6 +8,9 @@ import type { JWKOptions } from "better-auth/plugins/jwt";
 import { createJwk } from "better-auth/plugins/jwt";
 import type { Env } from "./env";
 
+/** Swappable in tests (to make key creation fail). */
+export const deps = { createJwk };
+
 export const SIGNING_ALGS = ["EdDSA", "ML-DSA-65"] as const;
 export type SigningAlg = (typeof SIGNING_ALGS)[number];
 
@@ -75,7 +78,7 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
     const keys = rows.filter((r) => algOf(r) === alg && live(r)).sort((x, y) => ms(y.createdAt) - ms(x.createdAt));
     const cfg = { ...base, keyPairConfig: KEY[alg] };
     if (!keys.length) {
-      await createJwk(ctx as never, { jwks: cfg } as never);
+      await deps.createJwk(ctx as never, { jwks: cfg } as never);
       made.push(alg);
       continue;
     }
@@ -83,7 +86,7 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
     if (!signer.expiresAt || ms(signer.expiresAt) - now > PREPUBLISH * 1000) continue;
     if (keys.some((r) => r.expiresAt && signer.expiresAt && ms(r.expiresAt) > ms(signer.expiresAt))) continue;
     const oldest = keys[keys.length - 1];
-    await createJwk(ctx as never, {
+    await deps.createJwk(ctx as never, {
       jwks: cfg,
       adapter: {
         createJwk: async (webKey: Record<string, unknown>) =>
@@ -93,4 +96,50 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
     made.push(`${alg} (next)`);
   }
   return made;
+}
+
+/** Thrown when the configured signer's key can't be ensured. Requests that could sign answer 503 instead. */
+export class SigningUnavailable extends Error {}
+
+const ENSURE_TTL = 60_000;
+const ensured = new WeakMap<object, { alg: string; until: number; pending?: Promise<void> }>();
+
+/** The guard in front of every path that ends in Better Auth's signer. Makes sure the keys of SIGNING_ALG exist
+ * (publishSigningKeys) and remembers it per isolate for 60 s, or until the signer's key expires if that is sooner,
+ * so it is not a table scan per request. If it can't, it throws SigningUnavailable after one log line: Better Auth's
+ * own fallback would otherwise sign with the newest live key of another algorithm while discovery says otherwise. */
+export async function ensureSigningKeys(auth: { $context: Promise<unknown> }, env: Pick<Env, "SIGNING_ALG" | "DB">): Promise<void> {
+  const alg = env.SIGNING_ALG || "";
+  const memo = ensured.get(env.DB);
+  if (memo && memo.alg === alg) {
+    if (memo.pending) return memo.pending;
+    if (Date.now() < memo.until) return;
+  }
+  const entry: { alg: string; until: number; pending?: Promise<void> } = { alg, until: 0 };
+  entry.pending = (async () => {
+    try {
+      await publishSigningKeys(auth, env);
+      const ctx = (await auth.$context) as unknown as Ctx["context"];
+      const now = Date.now();
+      const rows = await ctx.adapter.findMany({ model: "jwks" });
+      let until = now + ENSURE_TTL;
+      for (const a of signingAlgs(env)) {
+        const live = rows.filter((r) => algOf(r) === a && (!r.expiresAt || ms(r.expiresAt) > now));
+        if (!live.length) throw new Error(`no live ${a} key after publishing`);
+        const signer = live.sort((x, y) => ms(y.createdAt) - ms(x.createdAt))[0];
+        if (signer.expiresAt) until = Math.min(until, ms(signer.expiresAt));
+      }
+      entry.until = until;
+    } catch (e) {
+      ensured.delete(env.DB);
+      const flag = (e as { name?: string })?.name === "NotSupportedError";
+      const msg = flag ? `SIGNING_ALG=${alg} needs the webcrypto_modern_algorithms compatibility flag` : `signing keys unavailable for SIGNING_ALG=${alg}`;
+      console.error(`[stem] ${msg}`, flag ? "" : e);
+      throw new SigningUnavailable(msg, { cause: e });
+    } finally {
+      entry.pending = undefined;
+    }
+  })();
+  ensured.set(env.DB, entry);
+  return entry.pending;
 }

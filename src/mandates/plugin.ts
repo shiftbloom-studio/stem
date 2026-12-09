@@ -10,6 +10,7 @@ import { decodeCredentialPublicKey } from "@simplewebauthn/server/helpers";
 import { jwtVerify, EmbeddedJWK, calculateJwkThumbprint, decodeProtectedHeader, type JWK } from "jose";
 import type { Env } from "../env";
 import { pairwiseSecret } from "../sealed";
+import { signingAlgs } from "../signing";
 import { MANDATE_TYP, parseRights, rootChallenge, verifyHumanProof, b64u, type Right, type Budget, type HumanProof } from "./verify";
 
 export const REQUEST_TYP = "mandate-request+jwt";
@@ -296,6 +297,12 @@ export const mandates = (env: Env) =>
         });
         const jwtPlugin = ctx.context.getPlugin("jwt") as { options?: unknown } | null;
         const token = await signJWT(ctx as never, { options: jwtPlugin?.options as never, payload: { ...core, hp } as never, header: { typ: MANDATE_TYP } as never });
+        // Fail closed: a root signed with anything but the configured signer never leaves stem.
+        const signedWith = decodeProtectedHeader(token).alg;
+        if (signedWith !== signingAlgs(env)[0]) {
+          console.error(`[stem] mandate root signed with ${signedWith}, SIGNING_ALG says ${signingAlgs(env)[0]}`);
+          throw new APIError("SERVICE_UNAVAILABLE", { message: "Token signing is not available right now." });
+        }
         const terms = JSON.parse(row.terms) as RequestTerms;
         await db.create({
           model: "mandate",
