@@ -83,12 +83,16 @@ export type PageOpts = {
   clearance?: string | null;
   data?: Record<string, string>;
   legal?: boolean;
-  /** Extra CSS after the base styles. The operator dashboard's own rules live in src/ui/operator/kit.ts. */
+  /** Extra CSS after the base styles. The dashboards' own rules live in src/ui/kit.ts. */
   css?: string;
   /** Extra class on the page wrapper, e.g. a wider one. */
   wrapClass?: string;
   /** Markup before everything else in the body, e.g. a skip link. */
   before?: string;
+  /** Extra markup at the end of <head>, e.g. a meta refresh inside <noscript>. */
+  head?: string;
+  /** Reading works without JavaScript here, so the page leaves out the blanket "needs JavaScript" notice. */
+  jsOptional?: boolean;
 };
 
 const STUDIO = `<a class="sb" href="https://shiftbloom.studio" aria-label="shiftbloom studio">shiftbloom<span>studio</span><i>.</i></a>`;
@@ -112,6 +116,6 @@ export function page(o: PageOpts, body: string, right = "") {
 <title>${esc(o.title)}</title>${o.index ? "" : `<meta name="robots" content="noindex, nofollow">`}${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ""}
 <meta name="theme-color" content="#F6F1EE"><meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/fonts.css"><style>${css}${o.css || ""}</style>
-${o.page ? `<script src="/assets/app.js" defer></script>` : ""}${o.turnstile || o.clearance ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}
-</head><body${o.page ? ` data-page="${esc(o.page)}"` : ""}${data}>${o.before || ""}<div class="wrap${o.wrapClass ? ` ${esc(o.wrapClass)}` : ""}">${topbar(right)}<main>${o.page && o.page !== "landing" && o.page !== "operator" ? NEEDS_JS : ""}${body}${o.clearance ? `<div class="cf-turnstile" data-sitekey="${esc(o.clearance)}" data-action="clearance" data-appearance="interaction-only" data-theme="light" data-size="flexible" style="margin-top:24px"></div>` : ""}</main>${footer(lang, !!o.legal)}</div></body></html>`;
+${o.page ? `<script src="/assets/app.js" defer></script>` : ""}${o.turnstile || o.clearance ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}${o.head || ""}
+</head><body${o.page ? ` data-page="${esc(o.page)}"` : ""}${data}>${o.before || ""}<div class="wrap${o.wrapClass ? ` ${esc(o.wrapClass)}` : ""}">${topbar(right)}<main>${o.page && o.page !== "landing" && o.page !== "operator" && !o.jsOptional ? NEEDS_JS : ""}${body}${o.clearance ? `<div class="cf-turnstile" data-sitekey="${esc(o.clearance)}" data-action="clearance" data-appearance="interaction-only" data-theme="light" data-size="flexible" style="margin-top:24px"></div>` : ""}</main>${footer(lang, !!o.legal)}</div></body></html>`;
 }
