@@ -240,7 +240,7 @@ export async function verifyHumanProof(hp: HumanProof, challenge: string, origin
     if (!ok) fail("invalid_human_proof", "the passkey signature is wrong");
     return;
   }
-  const key = await crypto.subtle.importKey("jwk", hp.jwk as JsonWebKey, a.import, false, ["verify"]);
+  const key = await crypto.subtle.importKey("jwk", hp.jwk as JsonWebKey, a.import, false, ["verify"]).catch(() => fail("invalid_human_proof", "the passkey key is malformed"));
   if (alg === "ES256") sig = derToRaw(sig);
   if (!(await crypto.subtle.verify(a.verify, key, sig, data))) fail("invalid_human_proof", "the passkey signature is wrong");
 }
