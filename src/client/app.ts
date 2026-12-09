@@ -6,7 +6,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
-import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
 import { browserOf } from "../ua";
 import { operator } from "./operator";
 
@@ -49,6 +49,19 @@ function fail(msg: string | null, focus?: HTMLElement | null) {
   e.textContent = msg || "";
   show(e, !!msg);
   if (msg && focus) focus.focus();
+}
+
+/**
+ * Adding a passkey was refused because the session is old: show why, with the button to the step-up sign-in
+ * (server-rendered, so the address is fixed), and move focus to it. Returns true when `err` was that refusal.
+ */
+function askToConfirm(err: ApiError): boolean {
+  if (!isNotFresh(err)) return false;
+  fail(null);
+  const box = $("confirm-needed");
+  show(box);
+  box?.focus();
+  return true;
 }
 
 /** Polite announcement for screen readers (status changes that aren't errors). */
@@ -178,8 +191,11 @@ function signIn() {
 
   async function maybeOfferPasskey() {
     show(nameForm, false);
+    // Sent here to confirm before adding a passkey: they just did, so offer the passkey now, whatever they chose before.
+    const adding = document.body.dataset.adding === "passkey";
     let skip = false;
     try { skip = localStorage.getItem(SKIP_PASSKEY) === "1"; } catch {}
+    if (passkeysSupported() && adding) { show(offer); $("add-passkey")?.focus(); return; }
     if (passkeysSupported() && !skip) {
       const list = await client.passkey.listUserPasskeys();
       if (!list.error && Array.isArray(list.data) && list.data.length === 0) { show(offer); return; }
@@ -425,8 +441,9 @@ function signIn() {
 
   const addBtn = $<HTMLButtonElement>("add-passkey");
   addBtn?.addEventListener("click", () => busy(addBtn, async () => {
-    fail(null);
+    fail(null); show($("confirm-needed"), false);
     const res = await client.passkey.addPasskey({ name: deviceName() });
+    if (askToConfirm(res?.error as ApiError)) return;
     if (res?.error && !/cancel|abort|NotAllowed/i.test(res.error.message || "")) { fail(explain(res.error as ApiError, "That didn't work. You can add a passkey later on your account page.")); return; }
     location.assign(target);
   }));
@@ -498,8 +515,9 @@ async function account() {
   const addBtn = $<HTMLButtonElement>("add-passkey");
   if (!passkeysSupported()) { if (addBtn) { addBtn.disabled = true; addBtn.title = "This browser doesn't support passkeys."; } }
   addBtn?.addEventListener("click", () => busy(addBtn, async () => {
-    fail(null);
+    fail(null); show($("confirm-needed"), false);
     const res = await client.passkey.addPasskey({ name: deviceName() });
+    if (askToConfirm(res?.error as ApiError)) return;
     if (res?.error && !/cancel|abort|NotAllowed/i.test(res.error.message || "")) fail(explain(res.error as ApiError));
     void loadPasskeys();
   }));
