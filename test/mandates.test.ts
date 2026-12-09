@@ -918,6 +918,24 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect(status()).toBe("assigned");
   });
 
+  it("hands the root out once: a poll within a minute gets it again, a later one is expired", async () => {
+    const id = await createDraft(b);
+    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
+    const first = await poll(env, ask.device_code, ask.key);
+    expect(first.status).toBe(200);
+    // The answer was lost on the way: the same key asks again at once and gets the same root.
+    const retry = await poll(env, ask.device_code, ask.key);
+    expect(retry.status).toBe(200);
+    expect(retry.body.access_token).toBe(first.body.access_token);
+    // After a minute the code is spent, for the right key as well.
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    expect(await poll(env, ask.device_code, ask.key)).toMatchObject({ status: 400, body: { error: "expired_token" } });
+    expect(await poll(env, ask.device_code, ask.key)).toMatchObject({ status: 400, body: { error: "expired_token" } });
+    // The mandate itself stays assigned.
+    expect((await draftOf(b, id)).state).toBe("assigned");
+  });
+
   it("answers 404 to everyone but the mandate's owner", async () => {
     const id = await createDraft(b);
     const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });

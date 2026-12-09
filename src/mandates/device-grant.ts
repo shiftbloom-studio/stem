@@ -17,6 +17,8 @@ export const AGENT_CLIENT = "stem-agent";
 export const AGENT_ALGS = ["ML-DSA-65", "ML-DSA-44", "ML-DSA-87", "EdDSA", "ES256"] as const;
 /** Seconds between two polls of the token endpoint. */
 export const POLL_INTERVAL_S = 5;
+/** How long after the first delivery the same key may fetch the root again (a lost answer, a retry). */
+export const REDELIVERY_MS = 60_000;
 /** How old a DPoP proof may be. */
 export const PROOF_MAX_AGE_S = 300;
 /** Largest DPoP header taken: an ML-DSA-87 key and signature are about 10 KB in base64url. */
@@ -80,6 +82,18 @@ type Db = {
 };
 type Row = { id: string; agentThumbprint: string; status: string; token?: string | null; mandateId?: string | null; expiresAt: Date; lastPolledAt?: Date | null; draftId?: string | null };
 
+/** The token response: the root, typed Mandate. */
+function rootOf(token: string, mandateId: string | null | undefined, now: number) {
+  const root = decodeJwt(token);
+  return {
+    access_token: token,
+    token_type: "Mandate",
+    expires_in: Math.max(0, (root.exp as number) - Math.floor(now / 1000)),
+    authorization_details: root.authorization_details,
+    mandate_id: mandateId || root.jti,
+  } as never;
+}
+
 /** The token step (RFC 8628 section 3.4/3.5) for `grant_type=urn:ietf:params:oauth:grant-type:device_code`. */
 export const deviceTokenGrant = (env: Env) => async (input: { ctx: { body?: unknown; headers?: Headers; context: { adapter: unknown } } }) => {
   const { ctx } = input;
@@ -93,15 +107,17 @@ export const deviceTokenGrant = (env: Env) => async (input: { ctx: { body?: unkn
   // Proven by the key that asked, on every poll: a device_code alone is worth nothing.
   await agentProof(env, ctx, "/oauth2/token", row.agentThumbprint);
   const now = Date.now();
+  // The root is handed out once. A second poll within a minute gets it again, in case the answer never reached the
+  // agent (a dropped connection); after that the code is spent. `lastPolledAt` holds the time of the first delivery.
+  if (row.status === "delivered") {
+    const first = row.lastPolledAt ? new Date(row.lastPolledAt).getTime() : 0;
+    if (row.token && now - first < REDELIVERY_MS && new Date(row.expiresAt).getTime() > now) return rootOf(row.token, row.mandateId, now);
+    if (row.token) await db.update({ model: "mandateRequest", where: [{ field: "id", value: row.id }], update: { token: null } });
+    return oauthError("expired_token", "This code was used already. Ask again with the same mandate ID if you need a new one.");
+  }
   if (row.status === "approved" && row.token && new Date(row.expiresAt).getTime() > now) {
-    const root = decodeJwt(row.token);
-    return {
-      access_token: row.token,
-      token_type: "Mandate",
-      expires_in: Math.max(0, (root.exp as number) - Math.floor(now / 1000)),
-      authorization_details: root.authorization_details,
-      mandate_id: row.mandateId || root.jti,
-    } as never;
+    await db.update({ model: "mandateRequest", where: [{ field: "id", value: row.id }], update: { status: "delivered", lastPolledAt: new Date(now) } });
+    return rootOf(row.token, row.mandateId, now);
   }
   if (new Date(row.expiresAt).getTime() <= now || row.status === "replaced") return oauthError("expired_token", "The person didn't answer in time. Ask again with the same mandate ID.");
   if (row.status === "denied") return oauthError("access_denied", "The person said no.");

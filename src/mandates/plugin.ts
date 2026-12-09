@@ -75,8 +75,9 @@ export type RequestRow = {
   agentJwk: string;
   agentThumbprint: string;
   terms: string;
-  /** `replaced`: the same agent key asked again for the same mandate, and the newer request counts. */
-  status: "pending" | "approved" | "denied" | "replaced";
+  /** `replaced`: the same agent key asked again for the same mandate, and the newer request counts.
+   * `delivered`: the device grant handed the root out (src/mandates/device-grant.ts). */
+  status: "pending" | "approved" | "delivered" | "denied" | "replaced";
   userId?: string | null;
   core?: string | null;
   token?: string | null;
