@@ -34,6 +34,8 @@ const log = (c: C, e: Omit<AuditEntry, "actor">) => audit(c, { actor: c.get("ope
 const back = (c: C, to: string, kind: FlashKind, text: string) => { setFlash(c, kind, text); return c.redirect(to, 303); };
 const secretHeaders = (c: C) => { c.header("cache-control", "no-store"); c.header("referrer-policy", "no-referrer"); };
 const canChange = (c: C) => svc.clientMutationsEnabled(c.env);
+/** Better Auth says why it refused an address; show that, or a plain fallback. */
+const refusal = (e: unknown) => String((e as { body?: { error_description?: string; message?: string } })?.body?.error_description || (e as { body?: { message?: string } })?.body?.message || "stem refused these addresses. Check each one and try again.").slice(0, 240);
 const offNote = "Client changes are switched off: OPERATOR_TOKEN isn't set.";
 
 export function operatorRoutes() {
@@ -86,7 +88,7 @@ export function operatorRoutes() {
       made = await svc.createClient(c.env, auth(c), { app: values.app, name: values.name, redirect_uris: redirect.uris, post_logout_redirect_uris: logout.uris, resources: values.resources, uri: values.uri || undefined, skip_consent: values.skip_consent });
     } catch (e) {
       console.error("[operator] create client failed", e);
-      return appsView(c, { values, errors: [{ field: "redirect_uris", message: "stem refused these addresses. Check each one and try again." }], status: 422, flash: false });
+      return appsView(c, { values, errors: [{ field: "redirect_uris", message: refusal(e) }], status: 422, flash: false });
     }
     if (!made.ok) return appsView(c, { values, errors: [{ field: made.error === "invalid_app" ? "app" : "resources", message: made.detail || "That didn't work." }], status: 422, flash: false });
     const { _sealed: sealed, _resources: resources, client_secret: secret, ...created } = made.client as Record<string, unknown> & { client_id: string; client_secret?: string };
@@ -138,7 +140,7 @@ export function operatorRoutes() {
       await svc.updateClientUris(c.env, auth(c), d.client.clientId, redirect.uris, logout.uris);
     } catch (e) {
       console.error("[operator] update uris failed", e);
-      return c.html(clientPage(await base(c, false), { ...d, canChange: true, uriValues, errors: [{ field: "redirect_uris", message: "stem refused these addresses. Check each one and try again." }] }), 422);
+      return c.html(clientPage(await base(c, false), { ...d, canChange: true, uriValues, errors: [{ field: "redirect_uris", message: refusal(e) }] }), 422);
     }
     await log(c, { action: "client.update_uris", targetType: "client", targetId: d.client.clientId, summary: `Changed the addresses of a client of app ${d.client.app}`, detail: { redirect: redirect.uris.length, logout: logout.uris.length } });
     return back(c, to, "ok", "Saved. Sign-ins use the new addresses right away.");

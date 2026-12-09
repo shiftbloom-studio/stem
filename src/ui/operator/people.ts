@@ -84,8 +84,7 @@ export function personPage(b: Base, o: { p: Person; currentSession: string; oper
     legal: b.legal,
     flash: b.flash,
     body: `${crumbs([{ href: "/operator/people", label: "People" }, { label: name }])}
-${head({ eyebrow: "person", title: name, sub: undefined })}
-<div class="pillrow">${stateOf(u.emailVerified)}<span class="small">${esc(u.email)} · ID ${idCode(u.id, 12)} · since ${day(u.createdAt)}${u.name ? "" : " · no name set"}</span></div>
+${head({ eyebrow: "person", title: name, meta: `${stateOf(u.emailVerified)}<span class="small">${esc(u.email)} · ID ${idCode(u.id, 12)} · since ${day(u.createdAt)}${u.name ? "" : " · no name set"}</span>` })}
 <div class="grid2 blk"><div class="stackv"><section class="card" aria-labelledby="h-ses"><h2 id="h-ses">Sessions (${p.sessions.length})</h2>${sessions}</section><section class="card" aria-labelledby="h-app"><h2 id="h-app">Apps with access</h2>${apps}</section>${data}</div>
 <div class="stackv"><section class="card" aria-labelledby="h-team"><h2 id="h-team">Teams (${p.teams.length})</h2>${teams}${invites}</section><section class="card" aria-labelledby="h-pk"><h2 id="h-pk">Passkeys (${p.passkeys.length})</h2>${passkeys}</section>${agents}<section class="card" aria-labelledby="h-q"><h2 id="h-q">Passes today</h2>${p.quota ? `<p>${count(p.quota.used)} used of ${count(p.quota.granted)} granted.</p>` : `<p class="small">None issued today.</p>`}</section><section class="card" aria-labelledby="h-op"><h2 id="h-op">Done from here</h2>${feed}</section></div></div>`,
   });

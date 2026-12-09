@@ -130,9 +130,7 @@ export async function rotateSecret(env: Env, auth: Auth, clientId: string): Prom
   return r.client_secret;
 }
 
-const isLocalHttp = (u: URL) => u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]");
-
-/** One URI per line, absolute https (or http on localhost), at most 20, no duplicates. */
+/** One URI per line, absolute https (Better Auth refuses http for web clients, even on localhost), at most 20, no duplicates. */
 export function parseUris(raw: string, { required }: { required: boolean }): { uris: string[]; error?: string } {
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return required ? { uris: [], error: "Add at least one address." } : { uris: [] };
@@ -141,7 +139,7 @@ export function parseUris(raw: string, { required }: { required: boolean }): { u
   for (const l of lines) {
     let u: URL;
     try { u = new URL(l); } catch { return { uris: [], error: `"${l.slice(0, 60)}" isn't a full address. Start with https://.` }; }
-    if (u.protocol !== "https:" && !isLocalHttp(u)) return { uris: [], error: `"${l.slice(0, 60)}" must start with https:// (http:// only for localhost).` };
+    if (u.protocol !== "https:") return { uris: [], error: `"${l.slice(0, 60)}" must start with https://.` };
     if (u.hash) return { uris: [], error: `"${l.slice(0, 60)}" has a # fragment, which isn't allowed.` };
     if (!out.includes(l)) out.push(l);
   }

@@ -18,7 +18,8 @@ const NAV: [NavKey, string, string][] = [
 ];
 
 const opCss = `
-.op-wrap{max-width:1280px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;color-scheme:light;scroll-padding-top:var(--s6)}
+:root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;color-scheme:light}
+.op-wrap{max-width:1280px;scroll-padding-top:var(--s6)}
 .op{display:grid;gap:var(--s5);padding:var(--s5) 0 0}
 @media(min-width:1040px){.op{grid-template-columns:216px minmax(0,1fr);gap:var(--s7);padding-top:var(--s6)}}
 .skip{position:absolute;left:var(--s4);top:-60px;z-index:10;background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font:600 14px/1 var(--sans);background-image:none}
@@ -44,6 +45,13 @@ const opCss = `
 .op-head .sub{margin:var(--s3) 0 0;color:var(--ink60);font-size:16px;max-width:44em}
 .op-head .acts{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .blk{margin-top:var(--s7)}
+.op h2{word-spacing:.08em}
+.op-main>section>h2{margin-bottom:var(--s4)}
+.data.fixed{table-layout:fixed}
+.data.fixed td,.data.fixed th{overflow-wrap:anywhere}
+.w14{width:14%}.w18{width:18%}.w24{width:24%}.w30{width:30%}
+.v{min-width:0}
+.head-meta{margin-top:var(--s3);display:flex;gap:var(--s3);flex-wrap:wrap;align-items:center}
 .blk>h2,.card>h2{margin-bottom:var(--s4)}
 .blk>.sub{margin:calc(var(--s2) * -1) 0 var(--s4);color:var(--ink60);font-size:14px;max-width:44em}
 .op h3{font:600 16px/1.3 var(--sans);margin:0 0 var(--s2)}
@@ -58,7 +66,7 @@ const opCss = `
 .stats{display:grid;gap:var(--s4);grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:780px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1040px){.stats.n5{grid-template-columns:repeat(5,minmax(0,1fr))}}
-@media(max-width:399px){.stats{grid-template-columns:1fr}}
+@media(max-width:339px){.stats{grid-template-columns:1fr}}
 .stat{display:block;background:var(--warm);border-radius:16px;padding:var(--s4) var(--s4) var(--s4);color:var(--ink);background-image:none;min-height:116px}
 a.stat:hover{background:var(--blush)}
 .stat .label{display:block}
@@ -85,7 +93,7 @@ a.stat:hover{background:var(--blush)}
 .data td a.row-link{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px}
 @media(max-width:779px){
 .tbl{border:0;background:none;overflow:visible}
-.data,.data tbody,.data tr,.data td,.data th[scope=row]{display:block}
+.data,.data tbody,.data tr{display:block}
 .data thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .data caption{display:block;padding:0 0 var(--s3)}
 .data tr{background:var(--field);border:1px solid var(--line);border-radius:16px;padding:var(--s2) var(--s4);margin-bottom:var(--s3)}
@@ -298,8 +306,8 @@ export function crumbs(items: { href?: string; label: string }[]) {
 }
 
 /** The top of every page: one h1, a line of context, and the page's actions on the right. */
-export function head(o: { eyebrow: string; title: string; sub?: string; acts?: string }) {
-  return `<header class="op-head"><div><span class="label">${esc(o.eyebrow)}</span><h1>${esc(o.title)}</h1>${o.sub ? `<p class="sub">${esc(o.sub)}</p>` : ""}</div>${o.acts ? `<div class="acts">${o.acts}</div>` : ""}</header>`;
+export function head(o: { eyebrow: string; title: string; sub?: string; meta?: string; acts?: string }) {
+  return `<header class="op-head"><div><span class="label">${esc(o.eyebrow)}</span><h1>${esc(o.title)}</h1>${o.sub ? `<p class="sub">${esc(o.sub)}</p>` : ""}${o.meta ? `<div class="head-meta">${o.meta}</div>` : ""}</div>${o.acts ? `<div class="acts">${o.acts}</div>` : ""}</header>`;
 }
 
 export function stat(o: { label: string; value: string; delta?: string; href?: string; title?: string }) {
@@ -308,19 +316,19 @@ export function stat(o: { label: string; value: string; delta?: string; href?: s
   return o.href ? `<a class="stat" href="${esc(o.href)}"${t}>${inner}</a>` : `<div class="stat"${t}>${inner}</div>`;
 }
 
-export type Col = { label: string; cls?: string; sort?: { href: string; dir: "ascending" | "descending" | null }; hidden?: boolean };
+export type Col = { label: string; cls?: string; w?: 14 | 18 | 24 | 30; sort?: { href: string; dir: "ascending" | "descending" | null }; hidden?: boolean };
 
 /** A data table: caption, column headers (sortable ones are links), and rows built with row()/cell(). Becomes cards on small screens. */
-export function table(o: { caption: string; cols: Col[]; rows: string[]; hideCaption?: boolean }) {
+export function table(o: { caption: string; cols: Col[]; rows: string[]; hideCaption?: boolean; fixed?: boolean }) {
   const th = (c: Col) =>
-    `<th scope="col"${c.cls ? ` class="${c.cls}"` : ""}${c.sort ? ` aria-sort="${c.sort.dir ?? "none"}"` : ""}>${c.hidden ? `<span class="vh">${esc(c.label)}</span>` : c.sort ? `<a class="sort" href="${esc(c.sort.href)}">${esc(c.label)}<span aria-hidden="true">${c.sort.dir === "ascending" ? "▲" : c.sort.dir === "descending" ? "▼" : ""}</span></a>` : esc(c.label)}</th>`;
-  return `<div class="tbl" tabindex="0" role="region" aria-label="${esc(o.caption)}"><table class="data"><caption${o.hideCaption === false ? "" : ` class="vh"`}>${esc(o.caption)}</caption><thead><tr>${o.cols.map(th).join("")}</tr></thead><tbody>${o.rows.join("")}</tbody></table></div>`;
+    `<th scope="col"${c.cls || c.w ? ` class="${[c.cls, c.w ? `w${c.w}` : ""].filter(Boolean).join(" ")}"` : ""}${c.sort ? ` aria-sort="${c.sort.dir ?? "none"}"` : ""}>${c.hidden ? `<span class="vh">${esc(c.label)}</span>` : c.sort ? `<a class="sort" href="${esc(c.sort.href)}">${esc(c.label)}<span aria-hidden="true">${c.sort.dir === "ascending" ? "▲" : c.sort.dir === "descending" ? "▼" : ""}</span></a>` : esc(c.label)}</th>`;
+  return `<div class="tbl" tabindex="0" role="region" aria-label="${esc(o.caption)}"><table class="data${o.fixed ? " fixed" : ""}"><caption${o.hideCaption === false ? "" : ` class="vh"`}>${esc(o.caption)}</caption><thead><tr>${o.cols.map(th).join("")}</tr></thead><tbody>${o.rows.join("")}</tbody></table></div>`;
 }
 
 /** The first cell of a row is its header: it names the row for screen readers. */
 export const row = (cells: string[], cls = "") => `<tr${cls ? ` class="${cls}"` : ""}>${cells.join("")}</tr>`;
-export const rowHead = (label: string, html: string) => `<th scope="row" data-label="${esc(label)}">${html}</th>`;
-export const cell = (label: string, html: string, cls = "") => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ""}>${html}</td>`;
+export const rowHead = (label: string, html: string) => `<th scope="row" data-label="${esc(label)}"><div class="v">${html}</div></th>`;
+export const cell = (label: string, html: string, cls = "") => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ""}>${cls === "act" ? html : `<div class="v">${html}</div>`}</td>`;
 
 export function empty(title: string, text: string, action = "") {
   return `<div class="empty"><h2>${esc(title)}</h2><p>${esc(text)}</p>${action}</div>`;

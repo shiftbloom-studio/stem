@@ -21,7 +21,7 @@ function newClientForm(b: Base, o: { values: ClientForm; errors: FieldError[]; r
     : "";
   return `<form class="form" method="post" action="/operator/apps" novalidate>${hidden("_csrf", b.csrf)}
 <div class="row2">${field({ name: "app", label: "App", value: v.app, error: err(o.errors, "app"), required: true, hint: "Lowercase letters, digits and dashes, like drop or flight-school. Teams and the directory API use it.", mono: true, maxlength: 40 })}${field({ name: "name", label: "Client name", value: v.name, error: err(o.errors, "name"), required: true, hint: "What people see on the consent screen.", maxlength: 120 })}</div>
-${field({ name: "redirect_uris", label: "Redirect addresses", value: v.redirect_uris, textarea: 3, error: err(o.errors, "redirect_uris"), required: true, mono: true, hint: "One per line. https:// only (http:// for localhost). They must match exactly." })}
+${field({ name: "redirect_uris", label: "Redirect addresses", value: v.redirect_uris, textarea: 3, error: err(o.errors, "redirect_uris"), required: true, mono: true, hint: "One per line, https:// only. They must match exactly." })}
 ${field({ name: "post_logout_redirect_uris", label: "After sign-out addresses", value: v.post_logout_redirect_uris, textarea: 2, error: err(o.errors, "post_logout_redirect_uris"), optional: true, mono: true, hint: "One per line, same rules." })}
 ${field({ name: "uri", label: "App home page", value: v.uri, type: "url", error: err(o.errors, "uri"), optional: true, mono: true, placeholder: "https://" })}
 ${res}
@@ -43,7 +43,7 @@ export function appsPage(b: Base, o: { clients: ClientRow[]; canChange: boolean;
         cell("Created", day(c.createdAt)),
       ], c.disabled ? "off" : ""),
     );
-    return `<section class="blk" aria-labelledby="app-${esc(app)}"><h2 id="app-${esc(app)}">${esc(app)}</h2>${table({ caption: `Clients of ${app}`, cols: [{ label: "Name" }, { label: "Client ID" }, { label: "Status" }, { label: "Signed in", cls: "num" }, { label: "Created" }], rows })}</section>`;
+    return `<section class="blk" aria-labelledby="app-${esc(app)}"><h2 id="app-${esc(app)}">${esc(app)}</h2>${table({ caption: `Clients of ${app}`, fixed: true, cols: [{ label: "Name", w: 30 }, { label: "Client ID", w: 24 }, { label: "Status", w: 24 }, { label: "Signed in", cls: "num", w: 14 }, { label: "Created", w: 18 }], rows })}</section>`;
   });
 
   const list = o.clients.length
