@@ -10,7 +10,7 @@ import { ensureSigningKeys, SigningUnavailable } from "./signing";
 import { apiRoutes } from "./api";
 import { handleFonts } from "./assets";
 import { faviconSvg } from "./bloom";
-import { robotsTxt, parseLegal, safeNext } from "./util";
+import { robotsTxt, parseLegal, safeNext, stepUpReason } from "./util";
 import { landingPage, signInPage, accountPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
 import { wantsStepUp } from "./strength";
 import { legalPage, LEGAL_PATHS } from "./ui/legal";
@@ -205,7 +205,10 @@ app.get("/sign-in", async (c) => {
     if (s) {
       const ctx = await createAuth(c.env, c.executionCtx as never).$context;
       const pk = await ctx.adapter.findOne<{ id: string }>({ model: "passkey", where: [{ field: "userId", value: s.user.id }] });
-      if (pk) stepUp = { email: s.user.email };
+      // Adding a passkey needs a recent sign-in. That page is for everyone, also without a passkey (or with one
+      // that can't be used right now): the email code is always on it.
+      if (stepUpReason(url.searchParams) === "add-passkey") stepUp = { email: s.user.email, reason: "add-passkey", passkey: !!pk };
+      else if (pk) stepUp = { email: s.user.email };
     }
   }
   const res = html(signInPage(ui(c.env), clientName, stepUp));

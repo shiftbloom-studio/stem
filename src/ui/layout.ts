@@ -34,6 +34,8 @@ h1{font-size:clamp(34px,5vw,56px)}h2{font-size:22px;line-height:1.15}
 .btn[aria-busy=true]{cursor:progress}.btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
 .linkbtn{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--root);cursor:pointer}.linkbtn:hover{text-decoration:underline}
 .btn:focus-visible,a:focus-visible,button:focus-visible,#resend-check:focus-visible{outline:2px solid var(--root);outline-offset:2px}
+#confirm-needed:focus-visible{outline:2px solid var(--root);outline-offset:2px}
+#confirm-needed{margin-top:12px}#confirm-needed p{margin:0}#confirm-needed .btn{justify-self:start}
 input,textarea,select{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--ink60);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
 input:focus,textarea:focus,select:focus{outline:0;border-color:var(--bloom);box-shadow:0 0 0 3px var(--blush)}
 input[type=checkbox]{width:auto;padding:0;accent-color:var(--bloom)}

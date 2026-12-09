@@ -3,6 +3,7 @@ import { bloomSvg } from "../bloom";
 import { esc } from "./html";
 import { CODE_LIFETIME_MS, SEND_INTERVAL_MS } from "../limits";
 import { page, SOURCE_URL } from "./layout";
+import { CONFIRM_TO_ADD_PASSKEY } from "../util";
 
 export type Ui = { legal: boolean; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean };
 
@@ -39,29 +40,43 @@ export function landingPage(ui: Ui) {
   );
 }
 
-/** Set when an app asks a signed-in person who has a passkey to prove it's them again (step-up). */
-export type StepUp = { email: string };
+/**
+ * Set when a signed-in person has to prove it's them again (step-up): an app asked for it, or adding a passkey was
+ * refused because the session is old. `passkey` is false when the person has none to offer; the email code is always there.
+ */
+export type StepUp = { email: string; reason?: "add-passkey"; passkey?: boolean };
+
+/** Shown where adding a passkey was refused because the session is older than Better Auth's freshAge. Hidden until then. */
+const confirmNeeded = `<div class="stack" id="confirm-needed" tabindex="-1" role="alert" hidden>
+        <p>You signed in a while ago. Confirm it's you to add a passkey.</p>
+        <a class="btn sm" href="${esc(CONFIRM_TO_ADD_PASSKEY)}">Confirm it's you</a>
+      </div>`;
 
 /** `clientName` is set when an app sent the person here to sign in. */
 export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | null = null) {
   const target = clientName ? `Sign in to continue to <strong>${esc(clientName)}</strong>.` : "Sign in to your stem account.";
+  const adding = stepUp?.reason === "add-passkey";
+  const hasKey = !stepUp || stepUp.passkey !== false;
+  const ask = adding
+    ? `You signed in a while ago. Confirm it's you to add a passkey. ${hasKey ? "Use a passkey you already have, or get a code by email if it isn't at hand." : "We'll email you a code."}`
+    : `${clientName ? `<strong>${esc(clientName)}</strong> wants` : "We want"} to make sure it's still you before you go on. Use your passkey, or get a code by email if it isn't at hand.`;
   const intro = stepUp
     ? `<span class="label">confirm it's you</span>
     <h1 style="margin-top:14px">One more check<em>.</em></h1>
-    <p class="lead">${clientName ? `<strong>${esc(clientName)}</strong> wants` : "We want"} to make sure it's still you before you go on. Use your passkey, or get a code by email if it isn't at hand.</p>`
+    <p class="lead">${ask}</p>`
     : `<span class="label">sign in</span>
     <h1 style="margin-top:14px">Welcome back<em>.</em></h1>
     <p class="lead">${target} New here? Same steps: the first code you confirm creates your account.</p>`;
   return page(
-    { title: stepUp ? "Confirm it's you · stem." : "Sign in · stem.", page: "sign-in", legal: ui.legal, turnstile: !!ui.turnstileSiteKey },
+    { title: stepUp ? "Confirm it's you · stem." : "Sign in · stem.", page: "sign-in", legal: ui.legal, turnstile: !!ui.turnstileSiteKey, data: adding ? { adding: "passkey" } : undefined },
     `<section class="split">
   <div>
     ${intro}
   </div>
   <div class="panel">
     <div class="stack" id="step-start">
-      <button class="btn wide" type="button" id="passkey-btn" data-busy="Waiting for your passkey…"${stepUp ? " data-step-up" : ""} hidden>${stepUp ? "Confirm with your passkey" : "Sign in with a passkey"}</button>
-      <div class="or" id="passkey-or" hidden>or</div>
+      ${hasKey ? `<button class="btn wide" type="button" id="passkey-btn" data-busy="Waiting for your passkey…"${stepUp ? " data-step-up" : ""} hidden>${stepUp ? "Confirm with your passkey" : "Sign in with a passkey"}</button>
+      <div class="or" id="passkey-or" hidden>or</div>` : ""}
       <form class="stack" id="email-form" novalidate>
         <label class="f">Email address<input type="email" name="email" id="email" required autocomplete="username webauthn" inputmode="email" maxlength="254" placeholder="you@example.com"${stepUp ? ` value="${esc(stepUp.email)}"` : ""}></label>
         ${ui.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(ui.turnstileSiteKey)}" data-action="send-code" data-theme="light" data-size="flexible"></div>` : ""}
@@ -71,7 +86,7 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
     <form class="stack" id="code-form" hidden novalidate data-resend-ms="${SEND_INTERVAL_MS}" data-code-ms="${CODE_LIFETIME_MS}">
       <p style="margin:0">We sent a six-digit code to <strong id="sent-to"></strong>. It works for ten minutes.</p>
       <label class="f">Code<input class="code" name="otp" id="otp" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
-      <button class="btn wide" type="submit" data-busy="Checking…">Sign in</button>
+      <button class="btn wide" type="submit" data-busy="Checking…">${adding ? "Confirm it's you" : "Sign in"}</button>
       <div class="resend">
         <button class="btn ghost sm" type="button" id="resend" aria-disabled="true" data-keep-focus data-busy="Sending…">Send a new code</button>
         <button class="linkbtn" type="button" id="restart">Use a different address</button>
@@ -85,9 +100,10 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
       <button class="btn wide" type="submit" data-busy="Saving…">Continue</button>
     </form>
     <div class="stack" id="passkey-offer" hidden>
-      <p style="margin:0"><strong>Skip the code next time.</strong> Add a passkey and this device signs you in with Face ID, a fingerprint or your PIN.</p>
+      <p style="margin:0">${adding ? "<strong>That's you.</strong> Now add a passkey: this device signs you in with Face ID, a fingerprint or your PIN." : "<strong>Skip the code next time.</strong> Add a passkey and this device signs you in with Face ID, a fingerprint or your PIN."}</p>
       <button class="btn wide" type="button" id="add-passkey" data-busy="Adding…">Add a passkey</button>
       <button class="btn ghost wide" type="button" id="skip-passkey">Not now</button>
+      ${confirmNeeded}
     </div>
     <p class="err" id="error" role="alert" hidden></p>
     <p class="sr" id="live" role="status" aria-live="polite"></p>
@@ -120,6 +136,7 @@ export function accountPage(ui: Ui, o: { operator?: boolean } = {}) {
       <p class="small">Each passkey lives on one device or in one password manager.</p>
       <ul class="rows" id="passkeys" style="margin-top:8px"></ul>
       <button class="btn sm" type="button" id="add-passkey" style="margin-top:12px">Add a passkey</button>
+      ${confirmNeeded}
     </section>
     <section class="panel sect">
       <h2>Where you're signed in</h2>
