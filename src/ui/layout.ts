@@ -9,8 +9,8 @@ import { esc } from "./html";
 /** Source link: people using stem over a network are offered the source. Forks: point this at your repo. */
 export const SOURCE_URL = "https://github.com/shiftbloom-studio/stem";
 
-const css = `
-:root{--bloom:#FF2E52;--root:#C81040;--petal:#FF8FAB;--blush:#FFE9EF;--ink:#1A1216;--ink60:rgba(26,18,22,.66);--ink40:rgba(26,18,22,.42);--line:#E4DADB;--paper:#F6F1EE;--warm:#EEE6E2;--field:#FBF8F6;
+export const css = `
+:root{--bloom:#FF2E52;--root:#C81040;--petal:#FF8FAB;--blush:#FFE9EF;--ink:#1A1216;--ink60:rgba(26,18,22,.66);--ink40:rgba(26,18,22,.42);--line:#E4DADB;--paper:#F6F1EE;--warm:#EEE6E2;--field:#FBF8F6;--btn:#C81040;--btn-hover:#A30D33;--btn-active:#6A0720;--btn-off:#DDD3D5;
 --display:"Clash Display",ui-sans-serif,system-ui,sans-serif;--sans:"General Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 --ease:cubic-bezier(.22,1.1,.36,1);--settle:cubic-bezier(.4,0,.2,1)}
 *{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
@@ -28,13 +28,13 @@ main{flex:1}
 h1,h2{font-family:var(--display);font-weight:600;letter-spacing:-.025em;line-height:1.04;margin:0}
 h1{font-size:clamp(34px,5vw,56px)}h2{font-size:22px;line-height:1.15}
 .lead{font-size:17px;color:var(--ink60);margin:16px 0 0;max-width:32em}
-.btn{appearance:none;border:0;border-radius:999px;background:var(--bloom);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.btn:hover{background:var(--root);background-size:auto}.btn:active{transform:scale(.97)}.btn[disabled]{opacity:.55;cursor:default}
-.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}
+.btn{appearance:none;border:0;border-radius:999px;background:var(--btn);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:hover{background:var(--btn-hover);background-size:auto}.btn:active{background:var(--btn-active);transform:scale(.97)}.btn[disabled]{background:var(--btn-off);color:var(--ink60);cursor:default;transform:none}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}.btn.ghost:active{background:var(--ink60);color:#fff}.btn.ghost[disabled]{background:transparent;color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}
 .btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
 .linkbtn{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--root);cursor:pointer}.linkbtn:hover{text-decoration:underline}
 .btn:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--root);outline-offset:2px}
-input,textarea,select{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
+input,textarea,select{font:16px/1.5 var(--sans);color:var(--ink);background:var(--field);border:1px solid var(--ink60);border-radius:12px;padding:12px 14px;width:100%;transition:border-color .24s var(--settle),box-shadow .24s var(--settle)}
 input:focus,textarea:focus,select:focus{outline:0;border-color:var(--bloom);box-shadow:0 0 0 3px var(--blush)}
 input[type=checkbox]{width:auto;padding:0;accent-color:var(--bloom)}
 input.code{font:500 26px/1.2 var(--mono);letter-spacing:.32em;text-align:center}
@@ -43,7 +43,7 @@ label.f{display:grid;gap:6px;font:500 14px/1.3 var(--sans)}
 .stack{display:grid;gap:16px}
 .small{font-size:13px;color:var(--ink60);margin:0}
 .err{color:var(--root);font-size:14px;margin:0}
-.or{display:flex;align-items:center;gap:12px;color:var(--ink40);font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.or{display:flex;align-items:center;gap:12px;color:var(--ink60);font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .seedlist{list-style:none;padding:0;margin:0;display:grid;gap:10px}.seedlist li{position:relative;padding-left:20px}.seedlist li:before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--bloom)}
 .split{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(24px,5vw,64px);padding:clamp(32px,6vw,72px) 0 0;align-items:start}
 @media (max-width:780px){.split{grid-template-columns:1fr}}
