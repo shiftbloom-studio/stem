@@ -25,11 +25,13 @@ The flag changes nothing for EdDSA, ES256, RSA, HMAC, HKDF or AES-GCM (checked o
 
 ## Rolling out
 
+Merge order: apply the migration, merge the Better Auth 1.8 upgrade, then merge this change.
+
 Do the steps in order and wait for each one.
 
 1. **Apply the migration:** `npm run db:migrate` (`0008_better_auth_1_8.sql`). It must be in place before the Better Auth 1.8 code runs.
 2. **Deploy the Better Auth 1.8 version** (`chore/better-auth-1.8-beta`). Signing stays EdDSA, no flag.
-3. **Deploy this version with `SIGNING_ALG` empty.** The flag goes live, nothing changes for apps.
+3. **Deploy this version with `SIGNING_ALG` empty.** The flag goes live, nothing changes for apps. One visible effect: stem now publishes each next EdDSA key 7 days before the current one expires, so a second EdDSA key appears in the JWKS in that window (see Keys and rotation).
 4. **Update the apps.** Each app that verifies stem's tokens accepts `algorithms: ["EdDSA", "ML-DSA-65"]`. An app on Workers adds the `webcrypto_modern_algorithms` flag to its own config, or bundles a verifier. An app that passes no `algorithms` and uses `createRemoteJWKSet` accepts both algorithms already (and still needs the flag on Workers).
 5. **Publish both: `SIGNING_ALG=EdDSA,ML-DSA-65`.** The ML-DSA-65 key appears in the JWKS and in discovery; EdDSA still signs. Run checks 1 and 2 below, and look at the apps.
 6. **Switch: `SIGNING_ALG=ML-DSA-65,EdDSA`.** New tokens are ML-DSA-65 (about 5 KB each; EdDSA about 0.6 KB). Tokens signed before keep verifying until they expire (access tokens live 10 minutes). Mandate roots are ML-DSA-65 too; `docs/mandates.md` has the header sizes. Run checks 3 to 5.
@@ -53,6 +55,13 @@ The flag was tested on a local workerd and under Node, not yet on Cloudflare its
 ## Keys and rotation
 
 - A key lives 90 days (`rotationInterval`) and stays in the JWKS 30 days after that (`gracePeriod`). Private keys are encrypted with `BETTER_AUTH_SECRET`, ML-DSA-65 keys too.
-- **The next key is published 7 days before it signs.** Better Auth signs with the newest live key of the algorithm by creation time, and a plain new key would sign at once. `src/signing.ts` writes the successor through `createJwk`'s `adapter.createJwk` option with a creation time just before the current key's: it is in the JWKS now and takes over when the current key expires. This runs before `/jwks`, before `/oauth2/token` and in the daily cron, so it needs traffic or the cron in the last 7 days. It is tested with injected time (`test/signing.test.ts`).
+- **The next key is published 7 days before it signs.** Better Auth signs with the newest live key of the algorithm by creation time, and a plain new key would sign at once. `src/signing.ts` writes the successor through `createJwk`'s `adapter.createJwk` option with a creation time just before the current key's: it is in the JWKS now and takes over when the current key expires. This runs in front of every `/api/auth/*` request and in the daily cron, so it needs traffic or the cron in the last 7 days. It is tested with injected time (`test/signing.test.ts`).
 - Verifiers should still refetch the JWKS when they see an unknown `kid` (a restored database, a changed `SIGNING_ALG`).
 - Every algorithm in `SIGNING_ALG` gets a live key on the first request after it is added; Better Auth creates only the signer's key by itself.
+- **Two isolates at the same moment.** Better Auth signs with the newest key of the algorithm by creation time. Keys created at different milliseconds (first creation) give every isolate the same answer. A pre-published successor gets a creation time derived from the current key's, so two isolates that publish at once write two successors with the same creation time. Both are published; either may sign, and verifiers accept both because both are in the JWKS. The window is one request wide: the check runs once per isolate per minute and the second isolate usually sees the first one's key.
+
+## Failing closed, and a wrong value
+
+- Every `/api/auth/*` request first makes sure the signer's key exists (remembered per isolate for 60 seconds, or until the signer expires if sooner). If that fails, the request answers **503** and never reaches Better Auth. Reason: Better Auth would otherwise sign with the newest live key of another algorithm (EdDSA) while discovery advertises ML-DSA-65. The log line is `SIGNING_ALG=ML-DSA-65 needs the webcrypto_modern_algorithms compatibility flag` when key generation is rejected as unsupported, and the real error otherwise. Discovery (`/.well-known/*`) stays up and still lists the configured algorithm.
+- Mandate roots are checked after signing: a root whose header `alg` is not the configured signer is refused.
+- **A wrong `SIGNING_ALG` that reaches runtime stops every `/api/auth` route, sign-in included.** The deploy render step (`scripts/render-config.mjs`) prevents that: it accepts only empty, `EdDSA`, `ML-DSA-65` or a comma list of those without duplicates, and fails the build otherwise. Setting the variable in the Cloudflare dashboard skips that check, so set it in the build variables.
