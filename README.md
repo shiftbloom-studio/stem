@@ -59,6 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
+| `src/config.ts` | `validateEnv`: checks the variables and secrets once. A fatal mistake (`STEM_URL`, `BETTER_AUTH_SECRET`, the email pair) makes `src/index.ts` answer 503; other wrong variables only log a warning and switch their feature off. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |
 | `src/ui/` | Server-rendered pages and the privacy policy and imprint in English and German. |
 | `src/mandates/` | Mandates: the `mandates()` plugin, the verifier apps run, the `Mandate` Durable Object and the `MandateGateway` entrypoint. |
@@ -115,6 +116,8 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 | `NOTIFY_NEW_PASSKEY` | Optional. `true` emails people whenever a passkey is added to their account, except for the first passkey right after sign-up. |
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
+
+Three mistakes stop stem from starting: a missing or invalid `STEM_URL` (it must be an https URL, http only for localhost), a `BETTER_AUTH_SECRET` under 32 characters, and `EMAIL_FROM` without the `EMAIL` binding or the reverse. Then the API and discovery answer `503 {"error":"misconfigured"}`, pages show a plain "temporarily unavailable" page and `/health` answers `503`. Every other wrong optional variable logs a warning and leaves its feature off or at its default. The first request in each Worker instance writes one `[stem] misconfigured` (or `[stem] config warnings`) line to the Worker logs with variable names and rules, never values. Fix the variable and deploy again.
 
 If you fork, point `SOURCE_URL` in `src/ui/layout.ts` at your repository (footer source link).
 
