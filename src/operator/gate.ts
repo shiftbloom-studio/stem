@@ -113,12 +113,12 @@ const FLASH = "__Host-stem.flash";
 const KINDS = new Set<string>(["ok", "err", "info"]);
 
 /** A message for the next page, in a __Host- cookie (no Domain, so no sibling subdomain can set it) that lives a minute. Never put ids or addresses in it. */
-export function setFlash(c: C, kind: FlashKind, text: string) {
+export function setFlash(c: Context, kind: FlashKind, text: string) {
   setCookie(c, FLASH, `${kind}:${text.slice(0, 200)}`, { path: "/", maxAge: 60, secure: true, httpOnly: true, sameSite: "Lax" });
 }
 
 /** Reads the flash message and clears it. */
-export function takeFlash(c: C): { kind: FlashKind; text: string } | null {
+export function takeFlash(c: Context): { kind: FlashKind; text: string } | null {
   const raw = getCookie(c, FLASH);
   if (!raw) return null;
   deleteCookie(c, FLASH, { path: "/", secure: true });

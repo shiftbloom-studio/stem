@@ -11,7 +11,7 @@ import { apiRoutes } from "./api";
 import { handleFonts } from "./assets";
 import { faviconSvg } from "./bloom";
 import { robotsTxt, parseLegal, safeNext, stepUpReason } from "./util";
-import { landingPage, signInPage, accountPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
+import { landingPage, signInPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
 import { wantsStepUp } from "./strength";
 import { legalPage, LEGAL_PATHS } from "./ui/legal";
 import { cleanup, cleanupOperator } from "./cleanup";
@@ -28,7 +28,8 @@ import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
 import { operatorRoutes } from "./operator/routes";
-import { isOperatorUser } from "./operator/gate";
+import { accountRoutes } from "./dashboard/routes";
+import { uiOf } from "./dashboard/ui";
 import { audit } from "./operator/audit";
 import { writeDailyStats } from "./operator/stats";
 
@@ -57,13 +58,7 @@ const SIGN_IN_PATHS = /^\/api\/auth\/(email-otp\/|sign-in\/|passkey\/(generate-a
 type App = { Bindings: Env };
 const app = new Hono<App>();
 
-const ui = (env: Env): Ui => ({
-  legal: !!parseLegal(env.LEGAL),
-  turnstileSiteKey: env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY : null,
-  origin: new URL(env.STEM_URL).origin,
-  mandates: mandatesEnabled(env),
-  secrets: secretsEnabled(env),
-});
+const ui = uiOf;
 
 // Shown when the deployment is misconfigured and after unhandled errors. Needs nothing from env: with a broken
 // STEM_URL even the normal pages can't be built.
@@ -216,11 +211,8 @@ app.get("/sign-in", async (c) => {
   return res;
 });
 
-app.get("/account", async (c) => {
-  const s = await session(c.env, c.req.raw, c.executionCtx as never);
-  if (!s) return c.redirect("/sign-in?next=%2Faccount", 302);
-  return html(accountPage(ui(c.env), { operator: isOperatorUser(c.env, s.user) }));
-});
+// The account dashboard: Overview, Security, Teams, Secrets, Apps, Agents, Your data (src/dashboard/routes.ts).
+app.route("/account", accountRoutes());
 
 // The operator dashboard: behind its own gate (src/operator/gate.ts), 404 unless OPERATORS is set.
 app.route("/operator", operatorRoutes());
