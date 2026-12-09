@@ -23,6 +23,15 @@ Without the flag, stem cannot create or use an ML-DSA key. With `SIGNING_ALG=ML-
 
 The flag changes nothing for EdDSA, ES256, RSA, HMAC, HKDF or AES-GCM (checked on a local workerd). An app on Workers that verifies ML-DSA-65 tokens with jose needs the same flag, or a verifier that bundles its own ML-DSA code.
 
+## The flag changes passkeys too
+
+With the flag on, SimpleWebAuthn finds ML-DSA in WebCrypto and Better Auth's passkey plugin offers it first when a passkey is registered (`pubKeyCredParams` -48, -8, -7, -257). This happens whatever `SIGNING_ALG` says.
+
+- New passkeys on authenticators that support it are ML-DSA-44 (Chrome makes one when offered). Others still choose ES256, EdDSA or RS256.
+- Existing passkeys stay as they are.
+- stem verifies both kinds, for sign-in and for mandates. An ML-DSA passkey makes a mandate root about 6.4 KB larger (`docs/mandates.md`, "The passkey's type").
+- Turning the flag off again leaves ML-DSA passkeys that this runtime can't verify: they stop working for sign-in and are not offered for mandates until the flag is back.
+
 ## Rolling out
 
 Merge order: apply the migration, merge the Better Auth 1.8 upgrade, then merge this change.
@@ -63,5 +72,6 @@ The flag was tested on a local workerd and under Node, not yet on Cloudflare its
 ## Failing closed, and a wrong value
 
 - Every `/api/auth/*` request first makes sure the signer's key exists (remembered per isolate for 60 seconds, or until the signer expires if sooner). If that fails, the request answers **503** and never reaches Better Auth. Reason: Better Auth would otherwise sign with the newest live key of another algorithm (EdDSA) while discovery advertises ML-DSA-65. The log line is `SIGNING_ALG=ML-DSA-65 needs the webcrypto_modern_algorithms compatibility flag` when key generation is rejected as unsupported, and the real error otherwise. Discovery (`/.well-known/*`) stays up and still lists the configured algorithm.
+- The same check imports the signer's public key once per isolate. An ML-DSA-65 key made while the flag was on stays in the table after the flag goes off; the import then fails, and the request answers the same 503 with the same flag hint instead of a bare 500 from the token endpoint.
 - Mandate roots are checked after signing: a root whose header `alg` is not the configured signer is refused.
 - **A wrong `SIGNING_ALG` that reaches runtime stops stem.** The value is read when the auth instance is built, so every route that builds one answers 500: `/api/auth` with sign-in, discovery, the pages, the directory API, and the cron fails. The deploy render step (`scripts/render-config.mjs`) prevents that: it accepts only empty, `EdDSA`, `ML-DSA-65` or a comma list of those without duplicates, and fails the build otherwise. Setting the variable in the Cloudflare dashboard skips that check, so set it in the build variables.
