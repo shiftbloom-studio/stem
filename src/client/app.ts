@@ -6,6 +6,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
+import { browserOf } from "../ua";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -280,15 +281,6 @@ function li(main: string, meta: string, action?: { label: string; run: () => voi
   }
   return el;
 }
-const browserOf = (ua: string | null | undefined) => {
-  if (!ua) return "Unknown browser";
-  // Already coarse (sealed apps on): "Firefox on Windows".
-  if (!ua.includes("/")) return ua;
-  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${b} on ${os}` : b;
-};
-
 async function account() {
   const s = await client.getSession();
   if (!s.data) { location.assign("/sign-in?next=%2Faccount"); return; }
