@@ -313,8 +313,10 @@ describe("mandates: the whole flow", () => {
       prev = t.hash;
     }
     expect((await eve.fetch(`/api/auth/mandates/trail?id=${root.id}`)).status).toBe(404);
-    // The account page has the section.
-    expect(await (await b.fetch("/account")).text()).toContain("Your agents");
+    // The account dashboard has the Agents area, with the mandate in its list.
+    const area = await (await b.fetch("/account/agents")).text();
+    expect(area).toContain("<h1>Agents</h1>");
+    expect(area).toContain(`href="/account/agents/${root.id}"`);
   });
 
   it("answers over HTTP for apps without a service binding", async () => {

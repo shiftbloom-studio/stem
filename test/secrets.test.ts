@@ -78,6 +78,7 @@ describe("shared secrets", () => {
     expect((await b.fetch("/api/auth/stem/secrets")).status).toBe(404);
     expect((await b.json("/api/auth/stem/secrets/share", { name: "x", value: "y", emails: ["a@example.com"] })).status).toBe(404);
     expect(await (await b.fetch("/account")).text()).not.toContain("Shared with you");
+    expect((await b.fetch("/account/secrets")).status).toBe(404);
   });
 
   it("only owners and admins of a stem-wide team can share", async () => {
@@ -263,8 +264,9 @@ describe("shared secrets", () => {
 
   it("shows the sections on the account page and in the privacy policy", async () => {
     const { admin } = await setup({ LEGAL: JSON.stringify({ name: "A", street: "B 1", city: "1 C", country: { en: "Germany", de: "Deutschland" }, email: "a@example.com", authority: "D" }) });
-    const page = await (await admin.fetch("/account")).text();
+    const page = await (await admin.fetch("/account/secrets")).text();
     expect(page).toContain("Shared with you");
+    expect(await (await admin.fetch("/account")).text()).toContain('href="/account/secrets"');
     expect(page).toContain('id="share-form"');
     expect(await (await admin.fetch("/privacy")).text()).toContain("Shared secrets");
     expect(await (await admin.fetch("/datenschutz")).text()).toContain("Geteilte Geheimnisse");
