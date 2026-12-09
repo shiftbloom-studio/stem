@@ -107,6 +107,8 @@ const IMPORT: Record<SigningAlg, string> = { EdDSA: "Ed25519", "ML-DSA-65": "ML-
  * made while the flag was on stays in the table after the flag goes off; without this check the guard would pass and
  * the signer would fail with a bare 500. */
 const usable = new Set<string>();
+/** Tests only: forget which signer keys this isolate has imported. */
+export const resetSignerImports = () => usable.clear();
 const ensured = new WeakMap<object, { alg: string; until: number; pending?: Promise<void> }>();
 
 /** The guard in front of every path that ends in Better Auth's signer. Makes sure the keys of SIGNING_ALG exist

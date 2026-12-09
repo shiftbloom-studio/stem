@@ -8,7 +8,7 @@ import { createHash, createPublicKey, randomBytes, generateKeyPairSync, sign as 
 import { SignJWT, generateKeyPair, exportJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
-import { MAX_DEPTH, coseToJwk, UnsupportedPasskey } from "../src/mandates/plugin";
+import { MAX_DEPTH, coseToJwk, UnsupportedPasskey, resetMlDsaSupport } from "../src/mandates/plugin";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
 import { verifyMandate, verifyHumanProof, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
 // @ts-expect-error plain JS module
@@ -481,6 +481,7 @@ describe("mandates: ML-DSA passkeys", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+    resetMlDsaSupport();
   });
 
   it("maps the three ML-DSA parameter sets from COSE to JWK", () => {
@@ -539,6 +540,27 @@ describe("mandates: ML-DSA passkeys", () => {
     const r = await c.json("/api/auth/mandates/approve", { request_id: id, response: ed448.assert(p.publicKey.challenge) });
     expect(r.status).toBe(400);
     expect(await r.json()).toMatchObject({ code: "UNSUPPORTED_PASSKEY", message: "This passkey can't sign mandates yet. Use another passkey." });
+  });
+
+  it("refuses ML-DSA passkeys in prepare and the gateway where the runtime has no ML-DSA-44", async () => {
+    const root = await approvedMandate(env, b, pq); // signed while the runtime had it
+    const c = new Browser(env);
+    new Passkey(true, "ML-DSA-44").enrol(env, (await signIn(c, "carol@example.com")).id);
+    const agent = await newKey();
+    const id = ((await (await agentPost(env, "/api/auth/mandates/request", { request: await requestJwt(agent, { authorization_details: ROOT_RIGHTS, purpose: "x" }) })).json()) as { request_id: string }).request_id;
+    // Only the passkey's parameter set goes away: in the ML-DSA-65 run the root's own signature stays verifiable.
+    resetMlDsaSupport();
+    const importKey = crypto.subtle.importKey.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
+      (args[2] as { name?: string }).name === "ML-DSA-44" ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
+    const prep = await c.json("/api/auth/mandates/prepare", { request_id: id });
+    expect(prep.status).toBe(400);
+    expect(((await prep.json()) as { code: string }).code).toBe("UNSUPPORTED_PASSKEY");
+    // Two minutes on: the gateway's JWKS cache holds this stem's keys or none.
+    vi.useFakeTimers({ now: Date.now() + 122_000, toFake: ["Date"] });
+    const url = `${DROP}/api/upload`;
+    const h = await headers(root, "POST", url);
+    expect(await gw.authorize({ chain: parseAuthorization(h.authorization)!, pop: h["mandate-pop"], method: "POST", url, action: "upload", path: "screens/a.png", bytes: 1 })).toMatchObject({ allowed: false, reason: "unsupported_passkey" });
   });
 });
 

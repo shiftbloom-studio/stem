@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { decodeProtectedHeader } from "jose";
 import { Browser, makeEnv } from "./support";
 import { API, setup, codeFlow, clientCredentials, form, discovery } from "./signing-support";
-import { deps, publishSigningKeys } from "../src/signing";
+import { deps, publishSigningKeys, resetSignerImports } from "../src/signing";
 import { createAuth } from "../src/auth";
 
 describe("a signer that can't be created fails closed", () => {
@@ -49,6 +49,7 @@ describe("a signer key the runtime can't use fails closed", () => {
   it("answers 503 with the flag hint when an ML-DSA-65 key exists but the flag is off", async () => {
     // Its own stem without a client: Better Auth seeds API resources once per process, and the guard answers first.
     const env = makeEnv({ SIGNING_ALG: "ML-DSA-65" });
+    resetSignerImports();
     await publishSigningKeys(createAuth(env), env); // made while the flag was on
     const importKey = crypto.subtle.importKey.bind(crypto.subtle);
     vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
