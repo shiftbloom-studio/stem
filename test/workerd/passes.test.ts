@@ -43,7 +43,8 @@ describe("passes on workerd", () => {
     expect(unb64u(b64u(key.tokenKey))).toEqual(key.tokenKey);
   });
 
-  it("doesn't overdraw the daily quota under concurrent requests on D1", async () => {
+  // Proves that the quota's single SQL statement can't overdraw it when requests overlap. It doesn't prove D1 runs them in parallel.
+  it("doesn't overdraw the daily quota under concurrent requests", async () => {
     const id = await user("u-race");
     const capped = { ...env, PASSES_PER_DAY: "5" };
     const [key] = await activeKeys(capped);
