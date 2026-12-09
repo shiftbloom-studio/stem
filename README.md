@@ -124,7 +124,9 @@ With the `POSTHOG_KEY` secret (a PostHog project token, `phc_...`), the Worker s
 
 ### Deploy with Workers Builds
 
-stem.shiftbloom.studio deploys with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) on every push to `main`, and no API token is stored on GitHub. Connect the repository to the Worker in the Cloudflare dashboard (Settings > Build), use `npm ci` as the build command and `npm run deploy` as the deploy command, and add the settings above as build variables. The build picks up Node 26 from `.node-version`.
+stem.shiftbloom.studio deploys with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) on every push to `main`, and no API token is stored on GitHub. Connect the repository to the Worker in the Cloudflare dashboard (Settings > Build), use `npm ci && npm run check` as the build command and `npm run deploy` as the deploy command, and add the settings above as build variables. The build picks up Node 26 from `.node-version`.
+
+The check in the build command is the gate: a push to `main` that fails it is not deployed. GitHub Actions runs the same check, plus a bundle-size budget and `npm audit`, on every pull request and every push to `main`. It never deploys.
 
 ## Development
 
@@ -132,10 +134,22 @@ stem.shiftbloom.studio deploys with [Workers Builds](https://developers.cloudfla
 cp .dev.vars.example .dev.vars
 npm run db:migrate:local
 npm run dev          # codes are printed to the console
-npm run check        # typecheck, tests, bundle
+npm run check        # typecheck, tests (Node and workerd), bundle
+npm run check:size   # size budgets, after a build
 ```
 
 Node 26 or newer.
+
+### Tests
+
+`npm test` runs two vitest projects (see `vitest.config.ts`):
+
+- **node** (`test/*.test.ts`): the default lane. The Worker runs in Node on `node:sqlite`, with stand-ins for D1, the Durable Object and the other bindings (`test/support.ts`). Fast, and it covers almost everything. New tests go here.
+- **workerd** (`test/workerd/*.test.ts`): a few tests inside the real Workers runtime, through [`@cloudflare/vitest-plugin`](https://developers.cloudflare.com/workers/testing/vitest-integration/) and Miniflare. They use the bindings from the example config that `npm run dev` renders (`wrangler.local.jsonc`): D1 with the repo's migrations applied, the `Mandate` Durable Object, `ASSETS`, the rate limiters and service bindings to the gateway. Everything is local. Nothing talks to a Cloudflare account.
+
+Put a test in the workerd lane only when Node cannot prove it: a runtime API that differs or is missing in Node (`RSA-RAW`, `caches`, `ctx.props`, Durable Object storage and alarms), or behaviour of a real binding (concurrent writes on D1, service bindings). Everything else stays in the Node lane. Each workerd test file gets its own storage, with the migrations applied in `test/workerd/setup.ts`.
+
+Run one lane with `npx vitest run --project node` or `--project workerd`.
 
 ## Design
 
