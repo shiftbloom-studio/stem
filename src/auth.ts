@@ -18,6 +18,7 @@ import { mandates } from "./mandates/plugin";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
+import { operatorActions, audit } from "./operator/audit";
 import { jwksOptions } from "./signing";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
@@ -48,6 +49,11 @@ const isOperator = (env: Env, headers?: Headers | null) => {
   const v = headers?.get(OPERATOR_HEADER);
   return !!(v && env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32 && timingSafeEqual(v, env.OPERATOR_TOKEN));
 };
+
+/** Admin endpoints that get the synthetic operator session when a server-side call carries the operator token. */
+export const OPERATOR_ADMIN_PATHS = ["/admin/oauth2/create-client", "/admin/oauth2/update-client", "/oauth2/client/rotate-secret"];
+/** Of those, the ones audited here. create-client is audited by the operator API, which knows the app. */
+const OPERATOR_AUDITED: Record<string, string> = { "/admin/oauth2/update-client": "client.update", "/oauth2/client/rotate-secret": "client.rotate_secret" };
 
 /** Better Auth endpoints that stem has no use for: passwords, email changes and social sign-in. */
 export const UNUSED_PATHS = [
@@ -83,7 +89,13 @@ export const USER_ORG_PATHS = new Set([
 /** `orgs`, plus `primary_org` when the person's primary team is one the app sees. */
 const teamsClaim = (t: { orgs: Record<string, string>; primary: string | null }) => (t.primary ? { orgs: t.orgs, primary_org: t.primary } : { orgs: t.orgs });
 
-export function createAuth(env: Env, exec?: Exec) {
+/**
+ * `opts.dashboard` is set only by the operator dashboard's own code (src/operator/routes.ts): its pages write a more
+ * specific audit row themselves, so the automatic one for client changes stays out. It is an argument of this
+ * function, not something a request can carry, so a caller with the operator token can't use it to skip the audit.
+ */
+export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } = {}) {
+  const dashboard = opts.dashboard === true;
   const url = new URL(env.STEM_URL);
   const { ac, roles } = accessControl(env.ORG_ROLES);
   const turnstile = env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET;
@@ -140,6 +152,14 @@ export function createAuth(env: Env, exec?: Exec) {
       database: { generateId: () => crypto.randomUUID() },
     },
     hooks: {
+      // Client changes the operator API makes (the synthetic session below) are audited once they went through.
+      after: createAuthMiddleware(async (ctx) => {
+        const action = OPERATOR_AUDITED[ctx.path];
+        if (!action || dashboard || !isOperator(env, ctx.headers) || ctx.context.returned instanceof Error) return;
+        const id = String((ctx.body as { client_id?: unknown } | undefined)?.client_id ?? "-");
+        const update = (ctx.body as { update?: Record<string, unknown> } | undefined)?.update;
+        await audit({ env, req: { header: (n) => ctx.headers?.get(n) ?? undefined } }, { actor: "token", action, targetType: "client", targetId: id, summary: action === "client.update" ? "Updated client" : "Rotated client secret", detail: update ? { fields: Object.keys(update) } : undefined });
+      }),
       // The operator API registers clients through Better Auth's admin endpoint, which wants a session.
       // It gets a synthetic operator session, only for server-side calls that carry the operator token.
       before: createAuthMiddleware(async (ctx) => {
@@ -153,7 +173,7 @@ export function createAuth(env: Env, exec?: Exec) {
           if (s?.user.email) return { context: { query: { ...(ctx.query || {}), name: s.user.email } } };
           return;
         }
-        if (ctx.path !== "/admin/oauth2/create-client" || !isOperator(env, ctx.headers)) return;
+        if (!OPERATOR_ADMIN_PATHS.includes(ctx.path) || !isOperator(env, ctx.headers)) return;
         const now = new Date();
         ctx.context.session = {
           session: { id: "operator", token: "operator", userId: "operator", expiresAt: new Date(now.getTime() + 60_000), createdAt: now, updatedAt: now },
@@ -166,7 +186,7 @@ export function createAuth(env: Env, exec?: Exec) {
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET!, endpoints: ["/email-otp/send-verification-otp"], allowedHostnames: [url.hostname] })]
         : []),
       emailLimits(),
-      accountTools((user) => exportSecrets(env, user.id)),
+      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
       mandates(env),
       coarseSessions(env),

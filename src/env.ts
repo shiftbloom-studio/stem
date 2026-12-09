@@ -55,4 +55,6 @@ export interface Env extends PostHogEnv {
   SIGNING_ALG?: string;
   /** "true" logs sign-in codes to the console instead of sending them. Only honored when STEM_URL is localhost. */
   DEV_LOG_EMAIL?: string;
+  /** Operator dashboard (/operator): email addresses, comma separated, of the people who may open it. Unset means off (404). */
+  OPERATORS?: string;
 }

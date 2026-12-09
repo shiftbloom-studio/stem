@@ -36,6 +36,8 @@
     "SEALED_APPS": "<SEALED_APPS?>",
     // "true" emails people whenever a passkey is added to their account. Empty turns it off.
     "NOTIFY_NEW_PASSKEY": "<NOTIFY_NEW_PASSKEY?>",
+    // Operator dashboard (/operator): email addresses of the people who may open it, comma separated. Empty turns it off.
+    "OPERATORS": "<OPERATORS?>",
     // Token signature algorithm: empty or "EdDSA", or "ML-DSA-65". Comma separated: the first signs, the others are
     // published in the JWKS too (docs/signing.md). Needs the webcrypto_modern_algorithms flag above for ML-DSA.
     "SIGNING_ALG": "<SIGNING_ALG?>"

@@ -7,6 +7,8 @@ import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate, loadAgents } from "./mandates";
 import { secrets } from "./secrets";
 import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { browserOf } from "../ua";
+import { operator } from "./operator";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch
@@ -453,15 +455,6 @@ function li(main: string, meta: string, action?: { label: string; run: () => voi
   }
   return el;
 }
-const browserOf = (ua: string | null | undefined) => {
-  if (!ua) return "Unknown browser";
-  // Already coarse (sealed apps on): "Firefox on Windows".
-  if (!ua.includes("/")) return ua;
-  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${b} on ${os}` : b;
-};
-
 async function account() {
   const s = await client.getSession();
   if (!s.data) { location.assign("/sign-in?next=%2Faccount"); return; }
@@ -635,5 +628,5 @@ async function landing() {
 }
 
 const mandateHelpers = { $fetch: client.$fetch as never, $, fail, busy, li, fmt };
-const pages: Record<string, () => unknown> = { "sign-in": signIn, account, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
+const pages: Record<string, () => unknown> = { "sign-in": signIn, account, operator, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
 pages[document.body.dataset.page || ""]?.();

@@ -49,6 +49,17 @@ curl -X PUT https://stem.example.com/api/v1/operator/orgs/$ORG_ID/members \
   -d '{ "email": "someone@example.com", "role": "member", "primary": true }'
 ```
 
+### Audit log
+
+Every operator API change (new client, new team, member change) is recorded with the actor `token`, the target's id and a one-line summary, never an email address or a secret. Rows are deleted after 180 days. Read them newest first:
+
+```sh
+curl "https://stem.example.com/api/v1/operator/audit?action=org.create&from=2026-12-01&limit=50" \
+  -H "authorization: Bearer $OPERATOR_TOKEN"
+```
+
+Filters: `action`, `type` (`client`, `org`, `person`, `key`, `system`), `actor` (`token`, `cron`, or a user id), `target` (an id), `from` and `to` (UTC dates, inclusive), `limit` (1 to 200, default 50). The response is `{ "data": [...], "next": "<cursor>" }`; pass `next` as `before` for the following page. `next` is `null` at the end.
+
 ## 2. Sign people in
 
 Discovery: `https://stem.example.com/.well-known/openid-configuration`

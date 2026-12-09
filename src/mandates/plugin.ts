@@ -178,7 +178,7 @@ async function mandateKey(stored: string): Promise<JWK> {
   return jwk;
 }
 
-const mandateObject = (env: Env, id: string) => env.MANDATE!.get(env.MANDATE!.idFromName(id));
+export const mandateObject = (env: Env, id: string) => env.MANDATE!.get(env.MANDATE!.idFromName(id));
 
 export const mandates = (env: Env) =>
   ({

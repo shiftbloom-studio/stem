@@ -2,11 +2,19 @@
 // Daily cleanup (cron trigger): personal data that has done its job is deleted instead of piling up in D1.
 // The periods here are the ones the privacy policy promises; change both together.
 
+import type { Env } from "./env";
+import { query } from "./db";
+import { epochOf } from "./passes/issuer";
+
 const DAY_MS = 24 * 3600 * 1000;
 /** Unconfirmed accounts (made for an invitation or by an app) that belong to no team anymore. */
 export const UNCONFIRMED_ACCOUNT_DAYS = 30;
 /** Invitations, counted from when they expire. */
 export const INVITATION_DAYS = 90;
+/** Operator audit rows (src/operator/audit.ts). The privacy policy and the README say the same number. */
+export const AUDIT_DAYS = 180;
+/** Daily totals for the operator overview: counts only, no personal data. */
+export const DAILY_STAT_DAYS = 400;
 
 type Where = { field: string; value: unknown; operator?: "lt" | "eq" | "in" };
 type Db = {
@@ -48,4 +56,11 @@ export async function cleanup(db: Db, now = Date.now(), keep: (userId: string) =
     out.unconfirmedAccounts++;
   }
   return out;
+}
+
+/** Operator audit rows and daily totals past their period. Plain SQL, like cleanupPasses: they aren't Better Auth models. */
+export async function cleanupOperator(env: Env, now = Date.now()) {
+  const audit = await query<{ id: string }>(env.DB, `delete from "auditLog" where "at" < ?1 returning "id"`, now - AUDIT_DAYS * DAY_MS);
+  const stats = await query<{ day: string }>(env.DB, `delete from "dailyStat" where "day" < ?1 returning "day"`, epochOf(now - DAILY_STAT_DAYS * DAY_MS));
+  return { auditLog: audit.length, dailyStat: stats.length };
 }

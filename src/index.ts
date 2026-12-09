@@ -14,7 +14,7 @@ import { robotsTxt, parseLegal, safeNext } from "./util";
 import { landingPage, signInPage, accountPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
 import { wantsStepUp } from "./strength";
 import { legalPage, LEGAL_PATHS } from "./ui/legal";
-import { cleanup } from "./cleanup";
+import { cleanup, cleanupOperator } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
 import { MandateGatewayBase, authorize } from "./mandates/authorize";
@@ -27,6 +27,10 @@ import { secretsEnabled } from "./secrets/crypto";
 import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
+import { operatorRoutes } from "./operator/routes";
+import { isOperatorUser } from "./operator/gate";
+import { audit } from "./operator/audit";
+import { writeDailyStats } from "./operator/stats";
 
 const TURNSTILE = "https://challenges.cloudflare.com";
 // stem has no inline scripts. The per-response nonce is for Cloudflare's JavaScript Detections: the edge
@@ -78,7 +82,7 @@ app.use("*", async (c, next) => {
   h.set("strict-transport-security", "max-age=63072000; includeSubDomains; preload");
   h.set("x-content-type-options", "nosniff");
   h.set("x-frame-options", "DENY");
-  h.set("referrer-policy", "strict-origin-when-cross-origin");
+  if (!h.has("referrer-policy")) h.set("referrer-policy", "strict-origin-when-cross-origin");
   h.set("cross-origin-opener-policy", "same-origin");
   h.set("permissions-policy", "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()");
   if ((h.get("content-type") || "").startsWith("text/html")) h.set("content-security-policy", csp(cspNonce()));
@@ -181,7 +185,10 @@ async function session(env: Env, req: Request, exec: Exec) {
 
 app.get("/sign-in", async (c) => {
   const url = new URL(c.req.url);
-  const oauth = url.searchParams.has("client_id") && url.searchParams.has("sig");
+  // A signed-in person is sent on, unless this is a request that needs the page itself: an app's
+  // authorization request, or a request for a fresh sign-in (prompt=login, max_age, a passkey acr_values).
+  const again = wantsStepUp(url.searchParams);
+  const oauth = again || (url.searchParams.has("client_id") && url.searchParams.has("sig"));
   if (!oauth && (await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect(safeNext(url.searchParams.get("next")), 302);
   let clientName: string | null = null;
   const clientId = url.searchParams.get("client_id");
@@ -190,10 +197,10 @@ app.get("/sign-in", async (c) => {
     const client = await ctx.adapter.findOne<{ name?: string }>({ model: "oauthClient", where: [{ field: "clientId", value: clientId }] });
     clientName = client?.name || null;
   }
-  // The app asked the person to sign in again (prompt=login, max_age or a passkey acr_values).
+  // An app, or stem's own operator dashboard, asked the person to sign in again (prompt=login, max_age or a passkey acr_values).
   // If they're signed in here and have a passkey, offer it first. The email code stays as fallback.
   let stepUp: StepUp | null = null;
-  if (oauth && wantsStepUp(url.searchParams)) {
+  if (again) {
     const s = await session(c.env, c.req.raw, c.executionCtx as never);
     if (s) {
       const ctx = await createAuth(c.env, c.executionCtx as never).$context;
@@ -207,9 +214,13 @@ app.get("/sign-in", async (c) => {
 });
 
 app.get("/account", async (c) => {
-  if (!(await session(c.env, c.req.raw, c.executionCtx as never))) return c.redirect("/sign-in?next=%2Faccount", 302);
-  return html(accountPage(ui(c.env)));
+  const s = await session(c.env, c.req.raw, c.executionCtx as never);
+  if (!s) return c.redirect("/sign-in?next=%2Faccount", 302);
+  return html(accountPage(ui(c.env), { operator: isOperatorUser(c.env, s.user) }));
 });
+
+// The operator dashboard: behind its own gate (src/operator/gate.ts), 404 unless OPERATORS is set.
+app.route("/operator", operatorRoutes());
 
 app.get("/consent", async (c) => {
   const url = new URL(c.req.url);
@@ -301,8 +312,12 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
     (async () => {
       await ensureSigningKeys(createAuth(env, ctx), env).catch((e) => console.error("[stem] cron: signing keys", e));
       const db = (await createAuth(env, ctx).$context).adapter;
-      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)) };
+      // Daily totals first: they count rows the cleanup deletes.
+      await writeDailyStats(env).catch((e) => console.error("[stem] daily stats failed", e));
+      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)), ...(await cleanupOperator(env)) };
       console.log("[stem] cleanup", JSON.stringify(counts));
+      const done = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
+      await audit({ env, req: { header: () => undefined } }, { actor: "cron", action: "cleanup.run", targetType: "system", targetId: "-", summary: `Cleanup: ${done.join(", ") || "nothing to delete"}`, detail: counts });
       await phCapture(env, null, "cleanup_ran", counts);
     })().catch((e) => {
       console.error("[stem] cleanup failed", e);

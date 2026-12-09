@@ -21,6 +21,7 @@ It runs on a single Cloudflare Worker.
 - **Sealed apps.** An app can be registered as sealed: it gets an id for each person that only it uses, so two apps can't join their users, and it never gets the email address or reads people through the directory. While sealed apps are on, sessions keep only the network and the browser. See [docs/sealed-apps.md](docs/sealed-apps.md).
 - **Shared secrets.** Owners and admins of a stem-wide team hand API tokens to people instead of pasting them into chats. Values are envelope-encrypted at rest, each reveal needs the recipient's passkey, and the sharer sets an expiry or one-time reveal, takes a secret back and sees who revealed it when. See [docs/shared-secrets.md](docs/shared-secrets.md).
 - **A directory API for app servers.** Invitations, members, roles and team details, authorized with the app's own client credentials. An app only ever sees its own teams.
+- **An operator dashboard.** At `/operator`, for the addresses in `OPERATORS` after a fresh passkey sign-in: overview and health, apps and clients (register, rotate a secret, switch off, change redirect addresses), teams and members, and people (find, end sessions, remove a passkey, export, delete). Server-rendered, works without JavaScript, every change is in an audit log. Off unless `OPERATORS` is set.
 
 How an app plugs in is described in [docs/integration.md](docs/integration.md).
 
@@ -58,6 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | --- | --- |
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
+| `src/operator/`, `src/ui/operator/` | The operator dashboard: gate, routes, actions, read models, audit log, and its pages and components. |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
 | `src/config.ts` | `validateEnv`: checks the variables and secrets once. A fatal mistake (`STEM_URL`, `BETTER_AUTH_SECRET`, the email pair) makes `src/index.ts` answer 503; other wrong variables only log a warning and switch their feature off. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |
@@ -70,7 +72,7 @@ Storage is one D1 database, plus one SQLite-backed Durable Object per mandate. E
 
 ## Privacy and GDPR
 
-stem stores what signing in needs and deletes the rest. A daily cron (`src/cleanup.ts`) removes expired sessions, code hashes a day after they expire, per-IP and per-address counters, expired app tokens, invitations 90 days after they expire, and unconfirmed accounts that belong to no team after 30 days. People can download everything stem holds about them from their account page, remove an app's access, and delete their account. The privacy policy in `src/ui/legal.ts` (English and German) describes exactly this; if you change a period, change both.
+stem stores what signing in needs and deletes the rest. A daily cron (`src/cleanup.ts`) removes expired sessions, code hashes a day after they expire, per-IP and per-address counters, expired app tokens, invitations 90 days after they expire, and unconfirmed accounts that belong to no team after 30 days. Actions an operator takes on an account from the dashboard (ending a session, removing a passkey, exporting or deleting the account) are recorded with the account's id for 180 days, then deleted (`AUDIT_DAYS`); the record holds no email or IP address and is part of the person's download. People can download everything stem holds about them from their account page, remove an app's access, and delete their account. The privacy policy in `src/ui/legal.ts` (English and German) describes exactly this; if you change a period, change both.
 
 Together this covers the GDPR rights that matter for a sign-in service: access and portability (the JSON export), erasure (account deletion, which also removes the person's sessions, passkeys and team memberships) and storage limitation (the cleanup cron).
 
@@ -114,6 +116,7 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 | `MANDATE_APPS` | Optional. Apps that take mandates and their actions, as JSON. Empty turns mandates off. See [docs/mandates.md](docs/mandates.md). |
 | `SEALED_APPS` | Optional. Sealed apps, comma separated app ids. Needs the `PAIRWISE_SECRET` secret. Empty turns them off. See [docs/sealed-apps.md](docs/sealed-apps.md). |
 | `NOTIFY_NEW_PASSKEY` | Optional. `true` emails people whenever a passkey is added to their account, except for the first passkey right after sign-up. |
+| `OPERATORS` | Optional. Email addresses, comma separated, of the people who may open the operator dashboard at `/operator`. They need a verified account and a passkey sign-in from the last 15 minutes. Empty turns the dashboard off (404). |
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
 
