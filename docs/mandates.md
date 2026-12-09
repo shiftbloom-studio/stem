@@ -48,7 +48,7 @@ You write the terms; the agent only names the mandate and proves its key. The to
    grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=<…>&client_id=stem-agent
    ```
 
-   While you haven't answered: `authorization_pending`; polled faster than every 5 seconds: `slow_down`; you said no or threw the mandate away: `access_denied`; after 10 minutes: `expired_token`; another key: `invalid_dpop_proof`. On success: `{ "access_token": <the root>, "token_type": "Mandate", "expires_in", "authorization_details", "mandate_id" }`. No refresh token, no ID token, nothing in the OAuth token tables. The same key may fetch the root again until the device code expires.
+   While you haven't answered: `authorization_pending`; polled faster than every 5 seconds: `slow_down`; you said no or threw the mandate away: `access_denied`; after 10 minutes: `expired_token`; another key: `invalid_dpop_proof`. On success: `{ "access_token": <the root>, "token_type": "Mandate", "expires_in", "authorization_details", "mandate_id" }`. The root is handed out once: the same key may fetch it again for 60 seconds (a lost answer, a retry), after that the code answers `expired_token`. No refresh token, no ID token, nothing in the OAuth token tables.
 
    The grant is registered on `/oauth2/token` through the extension interface of `@better-auth/oauth-provider` (`src/mandates/device-grant.ts`), and discovery lists `device_authorization_endpoint`, `authorization_details_types_supported: ["stem_mandate"]` and the grant type. Because stem owns the device code grant type, the library's own `oauthDeviceAuthorization()` can't be added later for ordinary sign-in without merging the two.
 
@@ -87,7 +87,7 @@ This flow still works, next to the one above. In it the agent, not you, writes t
 
 2. **You approve.** The agent shows you the link and the code. The page at `/mandates/approve` shows the terms in plain words and the same code. "Approve with your passkey" fetches the exact mandate from `/api/auth/mandates/prepare` (the page checks that its hash is the challenge), your passkey signs it, and `/api/auth/mandates/approve` checks the signature against your stored passkey, runs the same check every app runs, countersigns with stem's signing key and opens the mandate's Durable Object. An account without a passkey is asked to add one first. Passkeys whose key stem can't put into a mandate (an unknown key type, or ML-DSA on a runtime without it) are not offered; signing with one answers 400 `UNSUPPORTED_PASSKEY` with a sentence the page shows.
 
-3. **The agent collects** the root with `POST /api/auth/mandates/collect` `{ "request_id" }`: `pending`, `denied`, `expired`, or `approved` with `mandate`. The root is bound to the agent's key, so the request id alone is worth nothing to anyone else.
+3. **The agent collects** the root with `POST /api/auth/mandates/collect` `{ "request_id" }`: `pending`, `denied`, `expired`, or `approved` with `mandate`. The root is bound to the agent's key, so the request id alone is worth nothing to anyone else. This is the agent-first way only: a mandate you wrote yourself is never collected here (it answers `expired`), only through the device grant, where the agent's key proves itself on every poll.
 
 4. **The agent narrows** for sub-agents, offline: a JWT with `typ: mandate+jwt`, signed by the parent's key, with `par_hash` (SHA-256 of the parent token), the child's key in `cnf.jwk`, `del_depth` (the parent's plus one), narrower `authorization_details` and an `exp` no later than the parent's.
 
@@ -164,7 +164,9 @@ As a module: `assignMandate`, `requestMandate`, `derive`, `proof`, `headers`, `n
 
 ## Your agents
 
-The account page lists every mandate with what it may do, until when and how many requests it made. "Stop" ends it and everything derived from it on the next request. "Trail" shows the last requests that reached the live check, including those of sub-agents: allowed, or refused because the mandate was stopped, expired, over budget or the proof was replayed. Requests outside the rights of their chain are refused before that and don't show up. Each trail entry carries `hash = SHA-256(previous hash + canonical entry)`, so a downloaded trail can be checked for gaps or edits.
+The Agents area of your account (`/account/agents`) lists every mandate with what it may do, until when and how many requests it made. "Stop" ends it and everything derived from it on the next request. "Trail" shows the last requests that reached the live check, including those of sub-agents: allowed, or refused because the mandate was stopped, expired, over budget or the proof was replayed. Requests outside the rights of their chain are refused before that and don't show up. Each trail entry carries `hash = SHA-256(previous hash + canonical entry)`, so a downloaded trail can be checked for gaps or edits.
+
+"Download my data" (Your data) includes your mandates, written and handed over: what each may do, its budget, its state and times, and the thumbprint and algorithm of its agent's key. It holds no trails (they live in each mandate's Durable Object), no tokens and no keys.
 
 ## Configuration
 
@@ -175,7 +177,7 @@ The account page lists every mandate with what it may do, until when and how man
   { "https://drop.example.com": { "name": "drop", "actions": { "upload": "Upload files", "list": "See the files it uploaded", "delete": "Delete the files it uploaded" } } }
   ```
 
-Without either, mandates are off: the endpoints answer 404 and the account page has no "Your agents" section.
+Without either, mandates are off: the endpoints answer 404 and the account has no "Agents" area.
 
 ## Limits and what to know
 
