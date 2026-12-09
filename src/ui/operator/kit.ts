@@ -63,6 +63,7 @@ const opCss = `
 .crumbs [aria-current]{color:var(--ink60);display:inline-flex;align-items:center;min-height:44px;margin-block:-10px}
 .card{background:var(--field);border:1px solid var(--line);border-radius:16px;padding:var(--s5)}
 .card+.card{margin-top:var(--s4)}
+.grid2>.card+.card{margin-top:0}
 .grid2{display:grid;gap:var(--s4);align-items:start}
 @media(min-width:900px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2.wide-first{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
 .stats{display:grid;gap:var(--s4);grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -188,6 +189,7 @@ code.id{font:400 12.5px/1.4 var(--mono);color:var(--ink60)}
 .health li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:var(--s1) var(--s3);align-items:center;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .health li:first-child{border-top:0}
 .health .note{font-size:14px;color:var(--ink60);grid-column:2}
+.health .st{white-space:normal;line-height:1.35}
 @media(max-width:519px){.health li{grid-template-columns:1fr}.health .note{grid-column:1}}
 .warnbox{border-left:3px solid var(--root);background:var(--blush);border-radius:12px;padding:var(--s3) var(--s4);margin:var(--s4) 0}
 .warnbox p{margin:0;font-size:15px}
