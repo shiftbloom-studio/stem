@@ -8,7 +8,7 @@
 import { Hono, type Context } from "hono";
 import { jwtVerify, createLocalJWKSet, type JSONWebKeySet } from "jose";
 import type { Env } from "./env";
-import { createAuth, directoryAudience, resourceList, SCOPES, DIRECTORY_SCOPE, OPERATOR_HEADER, type Auth } from "./auth";
+import { createAuth, directoryAudience, DIRECTORY_SCOPE, type Auth } from "./auth";
 import { isRole, roleNames } from "./roles";
 import { inviteMail, sendMail } from "./email";
 import { timingSafeEqual } from "./util";
@@ -16,7 +16,8 @@ import { chunks, isStemTeam } from "./claims";
 import { gatewayOf } from "./gateway";
 import { setPrimaryTeam } from "./account";
 import { audit, listAudit, auditFilterError, type AuditRow } from "./operator/audit";
-import { isSealedApp, sealedEnabled, sealedScopes } from "./sealed";
+import { createClient } from "./operator/service";
+import { isSealedApp, sealedEnabled } from "./sealed";
 
 type Vars = { auth: Auth; app: string; clientId: string };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -126,40 +127,12 @@ export function apiRoutes() {
   /** Registers a confidential web client for an app. The secret is shown once. */
   op.post("/clients", async (c) => {
     const b = await body<{ app?: string; name?: string; redirect_uris?: string[]; post_logout_redirect_uris?: string[]; resources?: string[]; uri?: string; logo_uri?: string; skip_consent?: boolean }>(c);
-    if (!b || !b.app || !APP_ID.test(b.app)) return err(c, 400, "invalid_app", "app: lowercase letters, digits and dashes");
-    if (!b.name || !Array.isArray(b.redirect_uris) || !b.redirect_uris.length) return err(c, 400, "invalid_request", "name and redirect_uris are required");
-    const known = new Set(resourceList(c.env));
-    const resources = (b.resources || []).filter((r) => known.has(r));
-    if ((b.resources || []).length !== resources.length) return err(c, 400, "invalid_target", "every resource must be listed in the RESOURCES variable");
-    // Sealed apps (src/sealed.ts): their own sub per person, no email scope, and opaque access tokens only.
-    // Signed access tokens and client-credentials tokens would carry stem's shared user id or reach the directory.
-    const sealed = isSealedApp(c.env, b.app);
-    if (sealed && resources.length) return err(c, 400, "invalid_target", "sealed apps get opaque access tokens; read the person from /oauth2/userinfo");
-    const sealedClient = sealed
-      ? { subject_type: "pairwise" as const, scope: sealedScopes(SCOPES).join(" "), grant_types: ["authorization_code", "refresh_token"], client_credentials_scopes: undefined, resources: undefined }
-      : null;
-    const created = await c.get("auth").api.adminCreateOAuthClient({
-      headers: new Headers({ [OPERATOR_HEADER]: c.env.OPERATOR_TOKEN! }),
-      body: {
-        client_name: b.name,
-        client_uri: b.uri,
-        logo_uri: b.logo_uri,
-        redirect_uris: b.redirect_uris,
-        post_logout_redirect_uris: b.post_logout_redirect_uris?.length ? b.post_logout_redirect_uris : undefined,
-        token_endpoint_auth_method: "client_secret_basic",
-        grant_types: ["authorization_code", "refresh_token", "client_credentials"],
-        response_types: ["code"],
-        scope: SCOPES.join(" "),
-        client_credentials_scopes: [DIRECTORY_SCOPE],
-        resources: [...resources, directoryAudience(c.env)],
-        skip_consent: b.skip_consent === true,
-        enable_end_session: true,
-        require_pkce: true,
-        metadata: { app: b.app },
-        ...(sealedClient || {}),
-      },
-    });
-    await audit(c, { actor: "token", action: "client.create", targetType: "client", targetId: String((created as { client_id?: unknown }).client_id ?? "-"), summary: `Created client for app ${b.app}`, detail: { app: b.app, sealed, resources: resources.length } });
+    if (!b) return err(c, 400, "invalid_app", "app: lowercase letters, digits and dashes");
+    // The same function the dashboard uses, so the two can't drift: validation, sealed apps, resources.
+    const made = await createClient(c.env, c.get("auth"), b);
+    if (!made.ok) return err(c, 400, made.error, made.detail);
+    const { _sealed: sealed, _resources: resourceCount, ...created } = made.client;
+    await audit(c, { actor: "token", action: "client.create", targetType: "client", targetId: String(created.client_id ?? "-"), summary: `Created client for app ${b.app}`, detail: { app: b.app, sealed, resources: resourceCount } });
     return c.json(created, 201);
   });
 
