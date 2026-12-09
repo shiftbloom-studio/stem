@@ -332,6 +332,26 @@ describe("people", () => {
     expect(audits("person.passkey.remove").filter((a) => a.targetId === t.user.id)).toHaveLength(1);
   });
 
+  it("refuses to remove the operator's own last passkey, but not one of two", async () => {
+    const own = () => rows<{ id: string }>(env, `select "id" from "passkey" where "userId" = ?`, ops.user.id);
+    const [only] = own();
+    expect(only).toBeTruthy();
+    expect(own()).toHaveLength(1);
+    const shown = (await get(`/operator/people/${ops.user.id}`)).html;
+    expect(shown).toContain("Needed to open this dashboard");
+    const refused = await post(`/operator/people/${ops.user.id}/passkeys/${only.id}/remove`);
+    expect(refused.status).toBe(303);
+    expect(await (await ops.b.fetch(refused.headers.get("location")!)).text()).toContain("your only passkey");
+    expect(own()).toHaveLength(1);
+    expect((await get(`/operator/people/${ops.user.id}/passkeys/${only.id}/remove`)).r.status).toBe(303);
+    // With a second one, one can go. The second is removed, so the signed-in operator keeps theirs.
+    new SoftPasskey(env, ops.user.id);
+    const second = own().find((k) => k.id !== only.id)!;
+    expect((await post(`/operator/people/${ops.user.id}/passkeys/${second.id}/remove`)).status).toBe(303);
+    expect(own()).toEqual([only]);
+    expect(audits("person.passkey.remove").filter((a) => a.targetId === ops.user.id)).toHaveLength(1);
+  });
+
   it("exports what the person could download, and audits it", async () => {
     const t = await person("export.person@example.com");
     const r = await post(`/operator/people/${t.user.id}/export`);

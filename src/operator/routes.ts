@@ -334,16 +334,23 @@ export function operatorRoutes() {
     return back(c, to, "ok", "Session ended.");
   });
 
+  const ownLastKey = (c: C, p: { user: { id: string }; passkeys: unknown[] }) => p.user.id === c.get("operator").userId && p.passkeys.length <= 1;
+  const ownLastKeyNote = "That is your only passkey, and the dashboard needs one. Add another passkey on your account page first, then remove this one.";
+
   op.get("/people/:id/passkeys/:pid/remove", async (c) => {
     const p = await person(c);
     const pid = c.req.param("pid");
-    return p && p.passkeys.some((k) => k.id === pid) ? c.html(removeKeyPage(await base(c), p, pid)) : c.notFound();
+    if (!p || !p.passkeys.some((k) => k.id === pid)) return c.notFound();
+    if (ownLastKey(c, p)) return back(c, `/operator/people/${encodeURIComponent(p.user.id)}`, "err", ownLastKeyNote);
+    return c.html(removeKeyPage(await base(c), p, pid));
   });
   op.post("/people/:id/passkeys/:pid/remove", async (c) => {
     const p = await person(c);
     const pid = c.req.param("pid");
     if (!p || !ID.test(pid)) return c.notFound();
     const to = `/operator/people/${encodeURIComponent(p.user.id)}`;
+    // Checked here, on the server: the gate needs a passkey, so removing the last one would lock the operator out.
+    if (ownLastKey(c, p) && p.passkeys.some((k) => k.id === pid)) return back(c, to, "err", ownLastKeyNote);
     if (!(await svc.removePasskey(auth(c), p.user.id, pid))) return back(c, to, "info", "That passkey was already gone.");
     await log(c, { action: "person.passkey.remove", targetType: "person", targetId: p.user.id, summary: "Removed a passkey", detail: { passkey: short(pid) } });
     return back(c, to, "ok", "Passkey removed.");
