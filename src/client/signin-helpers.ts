@@ -61,9 +61,9 @@ const BY_CODE: Record<string, string> = {
 /** Copy for the Better Auth codes stem can produce, or undefined when we have none. */
 export const messageForCode = (code: string | undefined): string | undefined => (code ? BY_CODE[code] : undefined);
 
-/** A passkey prompt that ended as "not allowed" only after sitting there: the browser timed it out. */
+/** A passkey prompt that ended as cancelled or "not allowed" only after sitting there: most likely the browser timed it out. */
 export function passkeyTimedOut(err: Err, elapsedMs: number): boolean {
-  return /NotAllowed/i.test(err?.message || "") && elapsedMs > PASSKEY_IDLE_MS;
+  return /cancel|abort|NotAllowed/i.test(err?.message || "") && elapsedMs > PASSKEY_IDLE_MS;
 }
 
 export const PASSKEY_TIMEOUT_MESSAGE = "Your passkey didn't respond. Try again, or get a code by email.";
