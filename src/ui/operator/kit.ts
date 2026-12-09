@@ -10,11 +10,11 @@ export { esc };
 export type NavKey = "overview" | "apps" | "orgs" | "people";
 export type Flash = { kind: "ok" | "err" | "info"; text: string };
 
-const NAV: [NavKey, string, string][] = [
-  ["overview", "/operator", "Overview"],
-  ["apps", "/operator/apps", "Apps & clients"],
-  ["orgs", "/operator/orgs", "Organizations"],
-  ["people", "/operator/people", "People"],
+const NAV: [NavKey, string, string, string][] = [
+  ["overview", "/operator", "Overview", "Overview"],
+  ["apps", "/operator/apps", "Apps & clients", "Apps"],
+  ["orgs", "/operator/orgs", "Organizations", "Teams"],
+  ["people", "/operator/people", "People", "People"],
 ];
 
 const opCss = `
@@ -28,6 +28,8 @@ const opCss = `
 .op-nav .label{display:none}
 .op-nav ul{list-style:none;margin:0;padding:0 0 2px;display:flex;gap:var(--s2);overflow-x:auto;scroll-snap-type:x proximity;border-bottom:1px solid var(--line)}
 .op-nav li{flex:none;scroll-snap-align:start}
+.op-nav .short{display:none}
+@media(max-width:519px){.op-nav ul{gap:0;justify-content:space-between}.op-nav ul a{padding:0 var(--s2)}.op-nav .long{display:none}.op-nav .short{display:inline}}
 .op-nav a{display:flex;align-items:center;min-height:44px;padding:0 var(--s3);color:var(--ink);font:500 15px/1 var(--sans);border-bottom:2px solid transparent;margin-bottom:-1px;background-image:none;white-space:nowrap}
 .op-nav a:hover{border-bottom-color:var(--ink40)}
 .op-nav a[aria-current=page]{border-bottom-color:var(--bloom);font-weight:600}
@@ -388,7 +390,7 @@ export type ShellOpts = {
 
 /** The operator shell: skip link, navigation, main column. */
 export function operatorPage(o: ShellOpts) {
-  const nav = `<nav class="op-nav" aria-label="Operator"><p class="label">operator</p><ul>${NAV.map(([k, href, label]) => `<li><a href="${href}"${k === o.nav ? ` aria-current="page"` : ""}>${esc(label)}</a></li>`).join("")}</ul></nav>`;
+  const nav = `<nav class="op-nav" aria-label="Operator"><p class="label">operator</p><ul>${NAV.map(([k, href, label, short]) => `<li><a href="${href}"${k === o.nav ? ` aria-current="page"` : ""}><span class="long">${esc(label)}</span><span class="short">${esc(short)}</span></a></li>`).join("")}</ul></nav>`;
   const right = `<span class="small">${esc(o.email)} · <a href="/account">Account</a></span>`;
   return page(
     { title: `${o.title} · operator · stem.`, page: "operator", legal: o.legal, css: opCss, wrapClass: "op-wrap", before: `<a class="skip" href="#main">Skip to content</a>` },
