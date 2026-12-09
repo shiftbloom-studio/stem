@@ -45,7 +45,7 @@ export function resendCaptchaStep(s: { hasWidget: boolean; token: string; shown:
   return s.shown ? "wait" : "show";
 }
 
-export const CAPTCHA_NEEDED_MESSAGE = "One more check before we send a new code. If a box appears below, tick it and the code goes out by itself.";
+export const CAPTCHA_NEEDED_MESSAGE = "One more step before the new code: Cloudflare checks that you are a person. If it shows a “Verify you are human” checkbox below, tick it. The code goes out as soon as the check passes.";
 export const CAPTCHA_FAILED_MESSAGE = "The bot check didn't finish. Reload the page, or use a different address, then try again.";
 
 export type SendFailure = {
@@ -85,3 +85,24 @@ export function passkeyTimedOut(err: Err, elapsedMs: number): boolean {
 }
 
 export const PASSKEY_TIMEOUT_MESSAGE = "Your passkey didn't respond. Try again, or get a code by email.";
+
+/** sessionStorage key for the code step: this tab only, and nothing but what's in `Pending`. */
+export const PENDING_KEY = "stem_pending_code";
+export type Pending = { email: string; sentAt: number };
+
+export const encodePending = (p: Pending): string => JSON.stringify({ email: p.email, sentAt: p.sentAt });
+
+/**
+ * A code step to bring back after a reload: only while the code can still be valid, and only if the
+ * stored value is exactly what we wrote. Anything else (tampered, expired, from the future) is dropped.
+ */
+export function restorePending(raw: string | null, now: number, lifetimeMs: number): Pending | null {
+  if (!raw) return null;
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch { return null; }
+  const p = v as Partial<Pending> | null;
+  if (!p || typeof p.email !== "string" || typeof p.sentAt !== "number") return null;
+  if (p.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) return null;
+  if (!Number.isFinite(p.sentAt) || p.sentAt > now + 60_000 || now - p.sentAt >= lifetimeMs) return null;
+  return { email: p.email, sentAt: p.sentAt };
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, expect } from "vitest";
-import { CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure } from "../src/client/signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure } from "../src/client/signin-helpers";
 import { SEND_INTERVAL_MS } from "../src/limits";
 
 describe("sign-in helpers", () => {
@@ -65,5 +65,26 @@ describe("resend and the bot check", () => {
     expect(resendCaptchaStep({ ...base, shown: true, waitedMs: 5_000 })).toBe("wait");
     expect(resendCaptchaStep({ ...base, shown: true, waitedMs: CAPTCHA_WAIT_MS })).toBe("give-up");
     expect(resendCaptchaStep({ ...base, waitedMs: 10_000, maxMs: 10_000 })).toBe("give-up");
+  });
+});
+
+describe("keeping the code step across a reload", () => {
+  const now = 1_000_000_000_000;
+  const raw = (o: object) => JSON.stringify(o);
+  it("round-trips exactly the email and the send time", () => {
+    const p = { email: "a@example.com", sentAt: now - 30_000 };
+    expect(encodePending(p)).toBe(raw(p));
+    expect(restorePending(encodePending({ ...p, extra: 1 } as typeof p), now, 600_000)).toEqual(p);
+  });
+  it("restores only while the code can still be valid", () => {
+    expect(restorePending(raw({ email: "a@example.com", sentAt: now - 599_000 }), now, 600_000)).not.toBeNull();
+    expect(restorePending(raw({ email: "a@example.com", sentAt: now - 600_000 }), now, 600_000)).toBeNull();
+  });
+  it("drops anything it didn't write", () => {
+    for (const bad of [null, "", "nope", "[]", raw({}), raw({ email: "x", sentAt: now }), raw({ email: "a@example.com", sentAt: "1" }), raw({ email: "a@example.com", sentAt: now + 3_600_000 }), raw({ email: "a@example.com", sentAt: null })])
+      expect(restorePending(bad, now, 600_000)).toBeNull();
+  });
+  it("uses a key of its own", () => {
+    expect(PENDING_KEY).toMatch(/^stem_/);
   });
 });
