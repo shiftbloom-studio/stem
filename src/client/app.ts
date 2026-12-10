@@ -7,7 +7,7 @@ import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate } from "./mandates";
 import { agents } from "./agents";
 import { secrets } from "./secrets";
-import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sendFailure, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_NOT_STARTED, DEFAULT_RESEND_MS } from "./signin-helpers";
 import { operator } from "./operator";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
@@ -146,19 +146,8 @@ type PasskeySignIn = {
   error: { code?: string; message?: string; status?: number } | null;
   webauthn?: { response: { id: string; response: { userHandle?: string } } };
 };
-const next = () => {
-  const n = new URLSearchParams(location.search).get("next") || "/account";
-  // Same rules as safeNext on the server. Control characters matter: the URL parser drops tabs and
-  // newlines, so "/\t/evil.example" would turn into "//evil.example".
-  if (n.length > 512 || !n.startsWith("/") || n.startsWith("//") || n.includes("\\") || /[\u0000-\u001f]/.test(n)) return "/account";
-  try {
-    const u = new URL(n, location.origin);
-    // Rebuilt on our own origin, so the result can only ever point back at this site.
-    return u.origin === location.origin ? `${location.origin}${u.pathname}${u.search}${u.hash}` : "/account";
-  } catch {
-    return "/account";
-  }
-};
+// Same rules as safeNext on the server (see sameOriginPath).
+const next = () => `${location.origin}${sameOriginPath(new URLSearchParams(location.search).get("next"), location.origin, "/account")}`;
 
 /** After signing in: an OAuth flow answers with { redirect, url }; otherwise go to `next`. */
 function destination(data: unknown): string {
@@ -451,6 +440,47 @@ function signIn() {
   $("skip-passkey")?.addEventListener("click", () => { try { localStorage.setItem(SKIP_PASSKEY, "1"); } catch {} location.assign(target); });
 }
 
+// ---------- operator step-up ----------
+/**
+ * The operator step-up page renders a link to the step-up sign-in page. With passkeys available it becomes a button
+ * that starts the passkey sign-in right here, and goes to the address the server rendered (data-next) on success.
+ * The link to the full sign-in page stays as the way out, and is the whole page without a script.
+ */
+function operatorStepUp() {
+  const link = $<HTMLAnchorElement>("stepup-link");
+  if (!link || !passkeysSupported()) return;
+  const target = sameOriginPath(link.dataset.next, location.origin, "/operator");
+  const msg = $("stepup-msg");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "stepup-btn";
+  btn.className = link.className;
+  btn.textContent = link.textContent;
+  btn.dataset.busy = link.dataset.busy || "Waiting for your passkey…";
+  link.replaceWith(btn);
+  show($("stepup-other"));
+  const say = (text: string) => { if (!msg) return; msg.textContent = text; show(msg); msg.focus(); };
+  btn.addEventListener("click", () => busy(btn, async () => {
+    show(msg, false);
+    const startedAt = Date.now();
+    let res: PasskeySignIn;
+    try {
+      res = (await client.signIn.passkey({ returnWebAuthnResponse: true })) as unknown as PasskeySignIn;
+    } catch {
+      say(STEP_UP_NOT_STARTED);
+      return;
+    }
+    if (res.error) {
+      // Deleted on the account page, or with the account: hide it in the password manager.
+      if (res.error.code === "PASSKEY_NOT_FOUND" && res.webauthn?.response.id) await forgetCredential(res.webauthn.response.id);
+      say(stepUpFailure(res.error, Date.now() - startedAt));
+      return;
+    }
+    // The new session replaces the old one in the cookie; the gate checks it on the next request.
+    location.assign(target);
+  }));
+}
+
 function deviceName(): string {
   const ua = navigator.userAgent;
   const os = /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "This device";
@@ -632,5 +662,5 @@ async function landing() {
 }
 
 const mandateHelpers = { $fetch: client.$fetch as never, $, fail, busy, li, fmt };
-const pages: Record<string, () => unknown> = { "sign-in": signIn, account, operator, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
+const pages: Record<string, () => unknown> = { "sign-in": signIn, account, operator: () => { operator(); operatorStepUp(); }, consent, invite, landing, mandate: () => approveMandate(mandateHelpers) };
 pages[document.body.dataset.page || ""]?.();
