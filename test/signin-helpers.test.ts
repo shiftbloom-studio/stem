@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, expect } from "vitest";
-import { PENDING_KEY, encodePending, restorePending, CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sendFailure } from "../src/client/signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_CANCELLED, STEP_UP_TIMED_OUT, STEP_UP_NOT_STARTED } from "../src/client/signin-helpers";
 import { SEND_INTERVAL_MS } from "../src/limits";
 
 describe("sign-in helpers", () => {
@@ -86,5 +86,26 @@ describe("keeping the code step across a reload", () => {
   });
   it("uses a key of its own", () => {
     expect(PENDING_KEY).toMatch(/^stem_/);
+  });
+});
+
+describe("the operator step-up helpers", () => {
+  const origin = "https://stem.test";
+  it("keeps a same-origin path and nothing else", () => {
+    expect(sameOriginPath("/operator", origin, "/operator")).toBe("/operator");
+    expect(sameOriginPath("/operator/audit?filter=a#top", origin, "/operator")).toBe("/operator/audit?filter=a#top");
+    for (const bad of [undefined, null, "", "operator", "https://evil.example/operator", "//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "javascript:alert(1)", "/" + "a".repeat(600)])
+      expect(sameOriginPath(bad, origin, "/operator")).toBe("/operator");
+  });
+
+  it("words each way the passkey prompt can end, and never offers the email code", () => {
+    const cancelled = { status: 400, message: "The operation either timed out or was not allowed (NotAllowedError)" };
+    expect(stepUpFailure(cancelled, 2_000)).toBe(STEP_UP_CANCELLED);
+    expect(stepUpFailure(cancelled, PASSKEY_IDLE_MS + 1)).toBe(STEP_UP_TIMED_OUT);
+    expect(stepUpFailure({ code: "PASSKEY_NOT_FOUND" }, 0)).toMatch(/isn't linked/);
+    expect(stepUpFailure({ status: 429 }, 0)).toMatch(/Too many attempts/);
+    expect(stepUpFailure({ status: 403 }, 0)).toMatch(/bot check/);
+    expect(stepUpFailure(null, 0)).toMatch(/full sign-in page/);
+    for (const m of [STEP_UP_CANCELLED, STEP_UP_TIMED_OUT, STEP_UP_NOT_STARTED, stepUpFailure({ code: "PASSKEY_NOT_FOUND" }, 0), stepUpFailure({ status: 500 }, 0)]) expect(m).not.toMatch(/email/i);
   });
 });

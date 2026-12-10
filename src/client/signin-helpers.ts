@@ -93,6 +93,38 @@ export const PASSKEY_TIMEOUT_MESSAGE = "Your passkey didn't respond. Try again, 
 export const NOT_FRESH_CODE = "SESSION_NOT_FRESH";
 export const isNotFresh = (err: Err): boolean => err?.code === NOT_FRESH_CODE;
 
+/**
+ * A return address that can only point back at this site: a path (with query and hash) on `origin`, or `fallback`.
+ * Same rules as safeNext on the server. Control characters matter: the URL parser drops tabs and newlines, so
+ * "/\t/evil.example" would turn into "//evil.example".
+ */
+export function sameOriginPath(raw: string | null | undefined, origin: string, fallback: string): string {
+  const n = raw || "";
+  if (!n || n.length > 512 || !n.startsWith("/") || n.startsWith("//") || n.includes("\\") || /[\u0000-\u001f]/.test(n)) return fallback;
+  try {
+    const u = new URL(n, origin);
+    // Rebuilt on our own origin, so the result can only ever point back at this site.
+    return u.origin === origin ? `${u.pathname}${u.search}${u.hash}` : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * What the operator step-up page says when the passkey prompt did not end in a sign-in. The email code is never
+ * offered here (it can't open the dashboard); the way out is the full sign-in page, which is always on the page.
+ */
+export const STEP_UP_CANCELLED = "The passkey prompt was closed before it finished. Press the button to try again.";
+export const STEP_UP_TIMED_OUT = "Your passkey didn't respond. Press the button to try again, or use the full sign-in page.";
+export const STEP_UP_NOT_STARTED = "Your browser couldn't start the passkey prompt. Use the full sign-in page instead.";
+export function stepUpFailure(err: Err, elapsedMs: number): string {
+  if (err?.code === "PASSKEY_NOT_FOUND") return "That passkey isn't linked to a stem account anymore. Try another one on the full sign-in page.";
+  if (err?.status === 400 && /cancel|abort|NotAllowed/i.test(err.message || "")) return passkeyTimedOut(err, elapsedMs) ? STEP_UP_TIMED_OUT : STEP_UP_CANCELLED;
+  if (err?.status === 429) return "Too many attempts. Wait a minute, then try again.";
+  if (err?.status === 403 && !err.code) return "Our bot check stopped this request. Reload the page, then try again.";
+  return messageForCode(err?.code) || "That didn't work. Press the button to try again, or use the full sign-in page.";
+}
+
 /** sessionStorage key for the code step: this tab only, and nothing but what's in `Pending`. */
 export const PENDING_KEY = "stem_pending_code";
 export type Pending = { email: string; sentAt: number };
