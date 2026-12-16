@@ -37,7 +37,8 @@ export function flagsPage(b: Base, o: { flags: Flag[]; values?: FlagForm; errors
   const apps = [...new Set(o.flags.map((f) => f.app))];
   const groups = apps.map((app) => {
     const rows = o.flags.filter((f) => f.app === app).map((f) => {
-      const id = `${f.app}-${f.key}`;
+      // Names hold no underscore, so two flags never share an id.
+      const id = `${f.app}__${f.key}`;
       const toggle = f.enabled
         ? confirmLink({ id: `off-${id}`, href: `${path(f)}/off`, label: "Switch off", aria: `Switch off ${f.key} for ${f.app}`, form: offForm(b, f) })
         : `<form method="post" action="${path(f)}/on" class="inline">${hidden("_csrf", b.csrf)}<button class="ob sm" type="submit" data-busy="Switching on…" aria-label="Switch on ${esc(f.key)} for ${esc(f.app)}">Switch on</button></form>`;

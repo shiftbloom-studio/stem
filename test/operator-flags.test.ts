@@ -86,6 +86,15 @@ describe("flags", () => {
     expect(await full.text()).toContain("full already has 50 flags");
   });
 
+  it("gives every row's confirm forms an id of their own", async () => {
+    await post("/operator/flags", { app: "a-b", key: "cc", enabled: "1" });
+    await post("/operator/flags", { app: "aa", key: "b-cc", enabled: "1" });
+    const ids = [...(await get("/operator/flags")).html.matchAll(/<template id="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids).toContain("off-a-b__cc");
+    expect(ids).toContain("off-aa__b-cc");
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it("needs an app in the binding props", async () => {
     await expect(new AppGateway({ ...ctx, props: {} } as never, env).flags()).rejects.toThrow("gateway_needs_app");
   });
