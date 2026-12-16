@@ -2,20 +2,19 @@
 // The account dashboard at /account: Overview, Security, Teams, Secrets, Apps, Agents, Your data. Each area has its own
 // address and is rendered on the server, so reading works without JavaScript; changes are made by /assets/app.js
 // (passkeys, sessions, teams, apps, secrets, the name) or by plain forms (agents). Every page is signed-in only, never
-// cached, and sends no referrer. Every POST passes the form check in src/operator/gate.ts with its own context.
+// cached, and sends no referrer. Every POST passes the form check in src/forms.ts with its own context.
 import { Hono } from "hono";
 import { APIError } from "better-auth/api";
 import { createAuth } from "../auth";
-import { isOperatorUser } from "../operator/gate";
+import { isOperatorUser } from "../operator/operators";
 import { connectedApps, listTeams } from "../account";
 import { overviewPage } from "../ui/account/overview";
 import { securityPage } from "../ui/account/security";
-import { teamsPage } from "../ui/account/teams";
-import { secretsPage } from "../ui/account/secrets";
 import { appsPage } from "../ui/account/apps";
 import { dataPage } from "../ui/account/data";
 import { baseOf, database, html, type AccountApp, type C, type Db } from "./common";
 import { agentRoutes, agentSummary, type Sender } from "./agents-routes";
+import { mountAccountExtensions } from "../extensions";
 
 /** The area's address for the sign-in page to come back to. */
 const comeBack = (c: C) => `/sign-in?next=${encodeURIComponent(new URL(c.req.url).pathname)}`;
@@ -73,15 +72,9 @@ export function accountRoutes(send?: Sender) {
     return html(c, securityPage(base, { passkeys, sessions }));
   });
 
-  // ---------- teams ----------
-  app.get("/teams", async (c) => html(c, teamsPage(await baseOf(c), { teams: await listTeams((await database(c)) as never, uid(c)) })));
-
-  // ---------- secrets ----------
-  app.get("/secrets", async (c) => {
-    const base = await baseOf(c);
-    if (!base.ui.secrets) return c.notFound();
-    return html(c, secretsPage(base));
-  });
+  // ---------- teams, secrets ----------
+  // The suite's areas (src/suite/account.ts).
+  mountAccountExtensions(app);
 
   // ---------- apps ----------
   app.get("/apps", async (c) => html(c, appsPage(await baseOf(c), { apps: await connectedApps((await database(c)) as never, uid(c)) })));

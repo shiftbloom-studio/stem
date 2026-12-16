@@ -53,7 +53,7 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 const IGNORE = "stem is the sign-in for shiftbloom studio apps. If you didn't ask for this email, you can ignore it.";
-const wrap = (title: string, body: string, footer = IGNORE) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
+export const wrap = (title: string, body: string, footer = IGNORE) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
 <body style="margin:0;background:#ffffff;color:#1A1216;font:16px/1.6 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
 <div style="max-width:520px;margin:0 auto;padding:40px 24px">
 <p style="margin:0 0 28px;font-weight:600;font-size:20px;letter-spacing:-.02em">stem<span style="color:#FF2E52">.</span></p>
@@ -97,18 +97,5 @@ export function passkeyAddedMail(to: string, pk: { name: string | null; synced: 
 <p style="margin:0 0 20px">If that wasn't you, remove it and end any sessions you don't recognize.</p>
 <p style="margin:0 0 20px"><a href="${esc(pk.account)}" style="display:inline-block;background:#FF2E52;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:999px">Open your account</a></p>
 <p style="margin:0;color:#6b6266">If it was you, there's nothing to do.</p>`, "stem is the sign-in for shiftbloom studio apps. We send this email whenever a passkey is added to your account."),
-  };
-}
-
-/** A secret was shared with someone. Never contains the value: it's revealed on the account page, with a passkey. */
-export function secretSharedMail(to: string, sharer: string, name: string, account: string): Mail {
-  return {
-    to,
-    subject: `${sharer} shared "${name}" with you`,
-    text: `${sharer} shared a secret with you on stem: "${name}".\n\nSign in to stem and open your account page to reveal it with your passkey: ${account}\n\nThe secret itself is never sent by email. If you don't know ${sharer}, you can ignore this email.`,
-    html: wrap(`${sharer} shared a secret with you`, `<p style="margin:0 0 12px"><strong>${esc(sharer)}</strong> shared a secret with you on stem: <strong>${esc(name)}</strong>.</p>
-<p style="margin:0 0 20px">Sign in to stem and reveal it on your account page with your passkey.</p>
-<p style="margin:0 0 20px"><a href="${esc(account)}" style="display:inline-block;background:#FF2E52;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:999px">Open your account</a></p>
-<p style="margin:0;color:#6b6266">The secret itself is never sent by email.</p>`, "stem is the sign-in for shiftbloom studio apps. If you don't know the person who shared this, you can ignore this email."),
   };
 }

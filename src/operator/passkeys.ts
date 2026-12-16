@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Operators change their passkeys from a passkey sign-in. The dashboard opens only for a passkey (./gate.ts), so the
+// Operators change their passkeys from a passkey sign-in. The dashboard opens only for a passkey (src/suite/operator/gate.ts), so the
 // passkeys of an operator account are added and removed only by someone who holds one of them. Deleting the account
 // removes its passkeys with it, so it follows the same rule. The first passkey is the exception: an account without
 // one adds it after the email code, like every account.
@@ -8,7 +8,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, APIError, getSessionFromCtx } from "better-auth/api";
 import type { Env } from "../env";
-import { isOperatorUser } from "./gate";
+import { isOperatorUser } from "./operators";
 import { strengthClaims } from "../strength";
 
 /** The answer's code when an operator tries to change passkeys from an email-code session. The page shows the message. */

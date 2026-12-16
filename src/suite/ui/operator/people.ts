@@ -3,9 +3,9 @@
 // help them (end a session, remove a passkey) and fulfil requests (export, delete).
 import { operatorPage, head, crumbs, table, row, rowHead, cell, status, when, day, idCode, empty, field, hidden, errorSummary, confirmForm, confirmLink, confirmPage, kv, pager, esc, plural, count, type FieldError } from "./kit";
 import type { Base } from "./overview";
-import type { peopleList, personDetail } from "../../operator/read";
-import type { deletionCounts } from "../../operator/service";
-import { browserOf } from "../../ua";
+import type { peopleList, personDetail } from "../../../operator/read";
+import type { deletionCounts } from "../../../operator/service";
+import { browserOf } from "../../../ua";
 
 type People = Awaited<ReturnType<typeof peopleList>>;
 type Person = NonNullable<Awaited<ReturnType<typeof personDetail>>>;

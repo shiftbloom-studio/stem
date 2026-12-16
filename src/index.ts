@@ -22,16 +22,18 @@ import { approvePage, answeredPage, codeEntryPage } from "./mandates/page";
 import { askingOf, mandateApps, mandatesEnabled, type DraftRow, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
 import { cleanupPasses } from "./passes/issuer";
-import { cleanupSecrets, hasOpenSecrets } from "./secrets/plugin";
-import { secretsEnabled } from "./secrets/crypto";
 import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
-import { operatorRoutes } from "./operator/routes";
 import { accountRoutes } from "./dashboard/routes";
 import { uiOf } from "./dashboard/ui";
 import { audit } from "./operator/audit";
 import { writeDailyStats } from "./operator/stats";
+import { extend, extensionCleanup, extensionFeatures, keepAccount, mountExtensions } from "./extensions";
+import { suite } from "./suite";
+
+// The suite is added here and nowhere else (src/extensions.ts). It has to happen before the app below is built.
+extend(suite);
 
 const TURNSTILE = "https://challenges.cloudflare.com";
 // stem has no inline scripts. The per-response nonce is for Cloudflare's JavaScript Detections: the edge
@@ -161,7 +163,7 @@ for (const [path, kind] of Object.entries(LEGAL_PATHS)) {
   app.get(path, (c) => {
     const legal = parseLegal(c.env.LEGAL);
     if (!legal) return html(messagePage(ui(c.env), "Not here", "This page doesn't exist."), 404);
-    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: secretsEnabled(c.env), analytics: !!phKey(c.env) }), 200, "public, max-age=3600");
+    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: extensionFeatures(c.env).secrets, analytics: !!phKey(c.env) }), 200, "public, max-age=3600");
   });
 }
 
@@ -214,8 +216,8 @@ app.get("/sign-in", async (c) => {
 // The account dashboard: Overview, Security, Teams, Secrets, Apps, Agents, Your data (src/dashboard/routes.ts).
 app.route("/account", accountRoutes());
 
-// The operator dashboard: behind its own gate (src/operator/gate.ts), 404 unless OPERATORS is set.
-app.route("/operator", operatorRoutes());
+// What the suite adds (src/suite/index.ts): the operator dashboard at /operator, behind its own gate.
+mountExtensions(app);
 
 app.get("/consent", async (c) => {
   const url = new URL(c.req.url);
@@ -361,7 +363,7 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
       const db = (await createAuth(env, ctx).$context).adapter;
       // Daily totals first: they count rows the cleanup deletes.
       await writeDailyStats(env).catch((e) => console.error("[stem] daily stats failed", e));
-      const counts = { ...(await cleanup(db as never, Date.now(), (id) => hasOpenSecrets(env, id))), ...(await cleanupPasses(env)), ...(await cleanupSecrets(env)), ...(await cleanupOperator(env)), ...(await cleanupMandates(env, db as never)) };
+      const counts = { ...(await cleanup(db as never, Date.now(), (id) => keepAccount(env, id))), ...(await cleanupPasses(env)), ...(await extensionCleanup(env)), ...(await cleanupOperator(env)), ...(await cleanupMandates(env, db as never)) };
       console.log("[stem] cleanup", JSON.stringify(counts));
       const done = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
       await audit({ env, req: { header: () => undefined } }, { actor: "cron", action: "cleanup.run", targetType: "system", targetId: "-", summary: `Cleanup: ${done.join(", ") || "nothing to delete"}`, detail: counts });

@@ -9,7 +9,7 @@ import { perDay } from "./passes/issuer";
 import { roleNames } from "./roles";
 import { mandateApps } from "./mandates/plugin";
 import { pairwiseSecret, sealedEnabled } from "./sealed";
-import { parseKek, secretsEnabled } from "./secrets/crypto";
+import { extensionFeatures, extensionWarnings } from "./extensions";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phKey } from "./posthog";
 
@@ -65,9 +65,8 @@ function check(env: Env): Validation {
 
   if (set(env.PAIRWISE_SECRET) && !pairwiseSecret(env)) warn("PAIRWISE_SECRET", `must be at least ${MIN_SECRET} characters`);
   else if (list(env.SEALED_APPS).length && !pairwiseSecret(env)) warn("SEALED_APPS", "needs PAIRWISE_SECRET (at least 32 characters)");
-  if (set(env.SECRETS_KEK) && !parseKek(env.SECRETS_KEK)) warn("SECRETS_KEK", "must be 32 random bytes, base64");
-  if (set(env.SECRETS_KEK_PREVIOUS) && !parseKek(env.SECRETS_KEK_PREVIOUS)) warn("SECRETS_KEK_PREVIOUS", "must be 32 random bytes, base64");
-  else if (set(env.SECRETS_KEK_PREVIOUS) && !set(env.SECRETS_KEK)) warn("SECRETS_KEK_PREVIOUS", "is set without SECRETS_KEK, so shared secrets are off");
+  // The suite checks its own variables (SECRETS_KEK and its previous value, src/suite/index.ts).
+  warnings.push(...extensionWarnings(env));
   if (set(env.NOTIFY_NEW_PASSKEY) && !["true", "false"].includes(env.NOTIFY_NEW_PASSKEY!)) warn("NOTIFY_NEW_PASSKEY", 'must be "true", "false" or unset');
 
   // Everything below only switches its feature off or leaves the default; none of it keeps sign-in from working.
@@ -82,7 +81,7 @@ function check(env: Env): Validation {
     operatorApi: set(env.OPERATOR_TOKEN) && env.OPERATOR_TOKEN!.length >= MIN_SECRET,
     email: mail,
     sealedApps: sealedEnabled(env),
-    secrets: secretsEnabled(env),
+    secrets: extensionFeatures(env).secrets,
     analytics: !!phKey(env),
     passkeyNotice: passkeyNoticeEnabled(env),
   };

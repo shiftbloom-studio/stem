@@ -6,9 +6,8 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate } from "./mandates";
 import { agents } from "./agents";
-import { secrets } from "./secrets";
 import { PENDING_KEY, encodePending, restorePending, looksLikeEmail, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_NOT_STARTED, DEFAULT_RESEND_MS } from "./signin-helpers";
-import { operator } from "./operator";
+import { operator, secrets } from "../suite/client";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
 // Without that cookie the zone's bot protection may answer a POST with a challenge page, which fetch

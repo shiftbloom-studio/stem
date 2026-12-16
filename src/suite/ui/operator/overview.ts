@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The operator overview: how big stem is, what needs a look, what operators did lately.
 import { operatorPage, head, stat, status, when, empty, esc, count, plural, type Flash } from "./kit";
-import type { overview } from "../../operator/read";
+import type { overview } from "../../../operator/read";
 
 export type Base = { email: string; legal: boolean; csrf: string; flash?: Flash | null };
 type Data = Awaited<ReturnType<typeof overview>>;

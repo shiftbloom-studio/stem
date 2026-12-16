@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The pages of the operator dashboard that aren't part of its normal flow: the step-up page and the 404.
-import type { Env } from "../env";
-import { esc } from "../ui/html";
-import { page } from "../ui/layout";
-import { messagePage } from "../ui/pages";
-import { parseLegal, safeNext } from "../util";
+import type { Env } from "../../env";
+import { esc } from "../../ui/html";
+import { page } from "../../ui/layout";
+import { messagePage } from "../../ui/pages";
+import { parseLegal, safeNext } from "../../util";
 
 const ui = (env: Env) => ({ legal: !!parseLegal(env.LEGAL), turnstileSiteKey: null, origin: new URL(env.STEM_URL).origin });
 

@@ -15,14 +15,14 @@ import { appDefs, check, defaults, formSummary, readForm, fromMandate, plainTerm
 import { mandateApps } from "../src/mandates/plugin";
 import { overviewPage } from "../src/ui/account/overview";
 import { securityPage } from "../src/ui/account/security";
-import { teamsPage } from "../src/ui/account/teams";
+import { teamsPage } from "../src/suite/ui/account/teams";
 import { appsPage } from "../src/ui/account/apps";
 import { dataPage } from "../src/ui/account/data";
-import { secretsPage } from "../src/ui/account/secrets";
+import { secretsPage } from "../src/suite/ui/account/secrets";
 import { agentsPage, idPage, endedPage, detailPage, stopPage } from "../src/ui/account/agents";
 import { newMandatePage } from "../src/ui/account/agents-form";
-import { operatorPage } from "../src/ui/operator/kit";
-import { stepUpPage } from "../src/operator/pages";
+import { operatorPage } from "../src/suite/ui/operator/kit";
+import { stepUpPage } from "../src/suite/operator/pages";
 import type { Env } from "../src/env";
 import type { Ui } from "../src/ui/pages";
 

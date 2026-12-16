@@ -6,7 +6,7 @@ import type { Env } from "../env";
 import { createAuth, directoryAudience, resourceList, SCOPES, DIRECTORY_SCOPE, OPERATOR_HEADER, type Auth } from "../auth";
 import { isSealedApp, sealedScopes } from "../sealed";
 import { connectedApps, exportData, removeApp, setPrimaryTeam } from "../account";
-import { exportSecrets } from "../secrets/plugin";
+import { extensionExport } from "../extensions";
 import { exportMandates, mandateObject } from "../mandates/plugin";
 import { operatorActions } from "./audit";
 import { query } from "../db";
@@ -278,7 +278,7 @@ export async function removePasskey(auth: Auth, userId: string, passkeyId: strin
 /** Everything the person could download themselves, plus what operators did on their account. */
 export async function personExport(env: Env, auth: Auth, user: { id: string; email: string }) {
   const { db } = await handles(auth);
-  return { ...(await exportData(db as never, user)), ...(await exportSecrets(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) };
+  return { ...(await exportData(db as never, user)), ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) };
 }
 
 /** What deleting an account removes, for the confirmation text. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Envelope encryption for shared secrets (src/secrets/plugin.ts).
+// Envelope encryption for shared secrets (./plugin.ts).
 //
 // Every secret gets its own random data key (AES-256-GCM). The data key encrypts the value; the key
 // encryption key from the SECRETS_KEK secret encrypts (wraps) the data key. D1 only ever holds both
@@ -8,8 +8,8 @@
 //
 // Rotation: put the new key in SECRETS_KEK and the old one in SECRETS_KEK_PREVIOUS. Values still wrapped
 // with the old key open with it and are wrapped again with the new key on their next reveal.
-import type { Env } from "../env";
-import { b64u, unb64u as fromB64u } from "../passes/rsa";
+import type { Env } from "../../env";
+import { b64u, unb64u as fromB64u } from "../../passes/rsa";
 
 const unb64u = (s: string) => new Uint8Array(fromB64u(s));
 

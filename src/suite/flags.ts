@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Feature flags per app: one on/off value per app and key, kept in the "appFlag" table.
-// Operators change them on /operator/flags (src/operator/routes.ts); an app reads its own through the
-// AppGateway's flags() (src/gateway.ts). A flag is one value for the whole app, not per person or team.
+// Operators change them on /operator/flags (./operator/routes.ts); an app reads its own through the
+// AppGateway's flags() (src/gateway.ts, through src/extensions.ts). A flag is one value for the whole app, not per person or team.
 // An app decides what a missing flag means, so removing a flag hands the choice back to the app.
-import type { Env } from "./env";
-import { query } from "./db";
+import type { Env } from "../env";
+import { query } from "../db";
 
 export const FLAG_APP = /^[a-z][a-z0-9-]{1,39}$/;
 export const FLAG_KEY = /^[a-z][a-z0-9-]{1,39}$/;

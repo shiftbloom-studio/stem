@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MIT
 // The operator dashboard at /operator: Overview, Apps & clients, Organizations, People, Flags.
-// Every route sits behind operatorGate (src/operator/gate.ts), and every POST passes the form check (origin, fetch
+// Every route sits behind operatorGate (./gate.ts), and every POST passes the form check (origin, fetch
 // metadata, per-session token) in one middleware before its handler runs. A mutation writes one audit row after it
 // succeeded. GET renders, POST changes and then redirects with a flash message, except the two POSTs that show a
 // secret once (register a client, rotate its secret): those answer with the page itself, never cached.
 import { Hono, type Context } from "hono";
-import { operatorGate, checkCsrf, csrfRejected, csrfToken, setFlash, takeFlash, type OperatorApp, type FlashKind } from "./gate";
-import { audit, type AuditEntry } from "./audit";
-import { createAuth, resourceList } from "../auth";
-import { roleNames, isRole } from "../roles";
-import { inviteMail, sendMail } from "../email";
-import { parseLegal } from "../util";
-import * as read from "./read";
-import { mutationLimit } from "./limit";
+import { operatorGate, checkCsrf, csrfRejected, type OperatorApp } from "./gate";
+import { csrfToken, setFlash, takeFlash, type FlashKind } from "../../forms";
+import { audit, type AuditEntry } from "../../operator/audit";
+import { createAuth, resourceList } from "../../auth";
+import { roleNames, isRole } from "../../roles";
+import { inviteMail, sendMail } from "../../email";
+import { parseLegal } from "../../util";
+import * as read from "../../operator/read";
+import { mutationLimit } from "../../operator/limit";
 import { tooManyPage } from "../ui/operator/overview";
-import * as svc from "./service";
+import * as svc from "../../operator/service";
 import { overviewPage, type Base } from "../ui/operator/overview";
 import { appsPage, clientPage, disablePage, rotatePage, secretOnlyPage, type ClientForm } from "../ui/operator/apps";
 import { orgsPage, orgPage, removeMemberPage, type OrgQuery, type TeamForm } from "../ui/operator/orgs";

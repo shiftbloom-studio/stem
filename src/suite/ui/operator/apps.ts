@@ -3,8 +3,8 @@
 // (status, secret rotation, redirect addresses). A secret is rendered once, in the response to the POST that made it.
 import { operatorPage, head, crumbs, table, row, rowHead, cell, status, when, day, idCode, empty, field, hidden, errorSummary, confirmForm, confirmLink, confirmPage, secretBlock, kv, esc, plural, type FieldError } from "./kit";
 import type { Base } from "./overview";
-import type { ClientRow } from "../../operator/read";
-import type { AuditRow } from "../../operator/audit";
+import type { ClientRow } from "../../../operator/read";
+import type { AuditRow } from "../../../operator/audit";
 
 export type ClientForm = { app?: string; name?: string; redirect_uris?: string; post_logout_redirect_uris?: string; uri?: string; skip_consent?: boolean; resources?: string[] };
 const err = (errors: FieldError[], f: string) => errors.find((e) => e.field === f)?.message;
