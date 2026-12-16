@@ -56,24 +56,41 @@ export const emailLimits = () =>
             const db = ctx.context.adapter;
             const key = await emailKey(email);
             const now = Date.now();
-            let row = await db.findOne<Row>({ model: "emailLimit", where: [{ field: "key", value: key }] });
-            if (row && now - new Date(row.windowStart).getTime() > DAY_MS) {
-              row = await db.update<Row>({ model: "emailLimit", where: [{ field: "id", value: row.id }], update: { windowStart: new Date(now), sends: 0, verifies: 0 } });
-            }
+            const byKey = [{ field: "key", value: key }];
+            let row = await db.findOne<Row>({ model: "emailLimit", where: byKey });
             if (!row) {
-              row = await db.create<Omit<Row, "id">, Row>({ model: "emailLimit", data: { key, windowStart: new Date(now), sends: 0, verifies: 0, lastSend: null } });
+              // Two first requests for one address can arrive together: the unique key lets one of them create the row.
+              try {
+                row = await db.create<Omit<Row, "id">, Row>({ model: "emailLimit", data: { key, windowStart: new Date(now), sends: 0, verifies: 0, lastSend: null } });
+              } catch (e) {
+                row = await db.findOne<Row>({ model: "emailLimit", where: byKey });
+                if (!row) throw e;
+              }
               // Now and then, forget counters nobody has touched for two days.
               if (Math.random() < 0.02) await db.deleteMany({ model: "emailLimit", where: [{ field: "windowStart", operator: "lt", value: new Date(now - 2 * DAY_MS) }] });
+            }
+            const byId = [{ field: "id", value: row.id }];
+            if (now - new Date(row.windowStart).getTime() > DAY_MS) {
+              // A new day for this address. The guard lets one request start it; the others read what it wrote.
+              const cutoff = new Date(now - DAY_MS);
+              row =
+                (await db.incrementOne<Row>({ model: "emailLimit", where: [...byId, { field: "windowStart", operator: "lt", value: cutoff }], increment: {}, set: { windowStart: new Date(now), sends: 0, verifies: 0 } })) ??
+                (await db.findOne<Row>({ model: "emailLimit", where: byId }));
+              if (!row) return;
             }
             if (row.verifies >= VERIFY_PER_DAY) throw tooMany("Too many attempts for this address. Try again tomorrow.", EMAIL_DAILY_CODE);
             if (ctx.path === SEND_PATH) {
               if (row.lastSend && now - new Date(row.lastSend).getTime() < SEND_INTERVAL_MS) throw tooMany("We just sent a code. Wait a minute before asking for another.");
               if (row.sends >= SENDS_PER_DAY) throw tooMany("That's a lot of codes for one day. Try again tomorrow.", EMAIL_DAILY_CODE);
-              await db.update({ model: "emailLimit", where: [{ field: "id", value: row.id }], update: { sends: row.sends + 1, lastSend: new Date(now) } });
+              // Counted in one statement that only applies to the count this request saw, so every send is counted exactly once.
+              const counted = await db.incrementOne<Row>({ model: "emailLimit", where: [...byId, { field: "sends", value: row.sends }], increment: { sends: 1 }, set: { lastSend: new Date(now) } });
+              if (!counted) throw tooMany("We just sent a code. Wait a minute before asking for another.");
             } else if (row.lastSend && now - new Date(row.lastSend).getTime() <= CODE_LIFETIME_MS) {
               // Guesses with no code out can't succeed, so they don't count. Otherwise anyone could lock an
               // address out for a day with a few requests, without ever passing the bot check on sending.
-              await db.update({ model: "emailLimit", where: [{ field: "id", value: row.id }], update: { verifies: row.verifies + 1 } });
+              // The daily allowance is part of the statement, so every counted attempt is one of the fifteen.
+              const counted = await db.incrementOne<Row>({ model: "emailLimit", where: [...byId, { field: "verifies", operator: "lt", value: VERIFY_PER_DAY }], increment: { verifies: 1 } });
+              if (!counted) throw tooMany("Too many attempts for this address. Try again tomorrow.", EMAIL_DAILY_CODE);
             }
           }),
         },
