@@ -66,7 +66,7 @@ export function accountRoutes(send?: Sender) {
     const sessions = rows
       .filter((s) => new Date(s.expiresAt).getTime() > now)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .map((s) => ({ id: s.id, token: s.token, userAgent: s.userAgent || null, ipAddress: s.ipAddress || null, createdAt: s.createdAt, current: s.id === c.get("me").sessionId }));
+      .map((s) => ({ id: s.id, userAgent: s.userAgent || null, ipAddress: s.ipAddress || null, createdAt: s.createdAt, current: s.id === c.get("me").sessionId }));
     const passkeys = keys
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
       .map((p) => ({ id: p.id, name: p.name || null, createdAt: p.createdAt, backedUp: !!p.backedUp, credentialID: p.credentialID }));

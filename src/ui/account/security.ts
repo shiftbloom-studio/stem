@@ -5,14 +5,14 @@ import { confirmNeeded } from "../pages";
 import { browserOf } from "../../ua";
 
 export type PasskeyRow = { id: string; name: string | null; createdAt: unknown; backedUp: boolean; credentialID: string };
-export type SessionRow = { id: string; token: string; userAgent: string | null; ipAddress: string | null; createdAt: unknown; current: boolean };
+export type SessionRow = { id: string; userAgent: string | null; ipAddress: string | null; createdAt: unknown; current: boolean };
 
 export function securityPage(b: Base, o: { passkeys: PasskeyRow[]; sessions: SessionRow[] }) {
   const keys = o.passkeys.length
     ? `<ul class="list">${o.passkeys.map((p) => item(p.name || "Passkey", `Added ${stamp(p.createdAt)}${p.backedUp ? " · synced" : ""}`, jsButton("remove-passkey", "Remove", { id: p.id, name: p.name || "this passkey", credential: p.credentialID }, "ob quiet sm", `Remove ${p.name || "this passkey"}`))).join("")}</ul>`
     : `<p class="hint">No passkeys yet. You sign in with a code by email.</p>`;
   const sess = o.sessions.length
-    ? `<ul class="list">${o.sessions.map((s) => item(`${browserOf(s.userAgent)}${s.current ? " (this one)" : ""}`, `Since ${stamp(s.createdAt)}${s.ipAddress ? ` · ${esc(s.ipAddress)}` : ""}`, s.current ? "" : jsButton("end-session", "End", { token: s.token }, "ob quiet sm", `End the session on ${browserOf(s.userAgent)}`))).join("")}</ul>`
+    ? `<ul class="list">${o.sessions.map((s) => item(`${browserOf(s.userAgent)}${s.current ? " (this one)" : ""}`, `Since ${stamp(s.createdAt)}${s.ipAddress ? ` · ${esc(s.ipAddress)}` : ""}`, s.current ? "" : jsButton("end-session", "End", { id: s.id }, "ob quiet sm", `End the session on ${browserOf(s.userAgent)}`))).join("")}</ul>`
     : `<p class="hint">This browser, since you signed in.</p>`;
   const body = `${head({ eyebrow: "your account", title: "Security", sub: "How you sign in, and where you are signed in right now." })}
 <div class="stackv">
