@@ -20,6 +20,7 @@ import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sea
 import { passkeyNotice } from "./passkey-notice";
 import { sharedSecrets, exportSecrets } from "./secrets/plugin";
 import { operatorActions, audit } from "./operator/audit";
+import { operatorPasskeys } from "./operator/passkeys";
 import { jwksOptions } from "./signing";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
@@ -207,6 +208,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
       emailLimits(),
       accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
+      operatorPasskeys(env),
       mandates(env),
       coarseSessions(env),
       sealedTokens(env),
