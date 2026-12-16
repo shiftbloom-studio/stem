@@ -127,7 +127,7 @@ if (!r.allowed) return new Response(r.message, { status: 403 });
 
 `authorize` verifies the chain and the proof (`src/mandates/verify.ts`), checks the call against the rights at the end of the chain, then asks the mandate's object, which checks stop, expiry, budget and replay, debits the budget and writes the trail entry, all in one step. `jwks()` returns stem's public keys.
 
-**Elsewhere:** `POST {issuer}/api/mandates/authorize` with the same fields as JSON. The answer is the same.
+**Elsewhere:** `POST {issuer}/api/mandates/authorize` with the same fields as JSON. The answer is the same. The route reads at most 128 KB (a full chain with its proof stays far below, see "Signature algorithm and size") and answers `413` beyond that. Input of the wrong shape, such as a `url` that is not a full URL or a `path` that is not text, is answered with `reason: "invalid_request"` on both ways in.
 
 **Showing a mandate later:** an app that kept `r.mandate` can ask whether it still stands, for example to print "signed on the 3rd, stopped on the 9th" next to something the mandate once let through.
 

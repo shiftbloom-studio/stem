@@ -87,11 +87,14 @@ export class MandateState {
     this.sql.exec("INSERT INTO trail (at, holder, depth, location, action, path, bytes, outcome, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", at, i.holder, i.depth, i.location, i.action, i.path ?? null, i.bytes, outcome, hash);
   }
 
+  /**
+   * The stop. True when the mandate was open. A stop that arrives before open() is kept: the object then stays
+   * stopped, and open() changes nothing.
+   */
   revoke() {
     const s = this.get("status");
-    if (!s) return false;
     if (s !== "revoked") this.set("status", "revoked");
-    return true;
+    return !!s;
   }
 
   expire() {
