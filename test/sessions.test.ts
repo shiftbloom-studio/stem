@@ -48,16 +48,35 @@ it("lists a person's own sessions however old they are, and only theirs", async 
   // An hour later: older than freshAge.
   db.exec(`update "session" set "createdAt" = '${new Date(Date.now() - 3_600_000).toISOString()}'`);
 
-  expect((await laptop("/api/auth/list-sessions")).status).toBe(403);
+  // Better Auth's own list and its end-by-token are switched off: stem's page uses ids.
+  expect((await laptop("/api/auth/list-sessions")).status).toBe(404);
+  expect((await laptop("/api/auth/revoke-session", { token: "phone-token-" + "x".repeat(20) })).status).toBe(404);
   const r = await laptop("/api/auth/stem/sessions");
   expect(r.status).toBe(200);
-  const list = (await r.json()) as { token: string; ipAddress: string }[];
+  const text = await r.text();
+  const list = JSON.parse(text) as { id: string; ipAddress: string }[];
   expect(list.map((s) => s.ipAddress).sort()).toEqual(["203.0.113.50", "203.0.113.51"]);
-  expect(Object.keys(list[0]).sort()).toEqual(["createdAt", "expiresAt", "id", "ipAddress", "token", "updatedAt", "userAgent"]);
+  // No session token leaves the server: not as a field, and not anywhere in the answer.
+  expect(Object.keys(list[0]).sort()).toEqual(["createdAt", "expiresAt", "id", "ipAddress", "updatedAt", "userAgent"]);
+  for (const row of db.prepare(`select "token" from "session"`).all() as { token: string }[]) expect(text).not.toContain(row.token);
+  const page = await (await laptop("/account/security")).text();
+  for (const row of db.prepare(`select "token" from "session"`).all() as { token: string }[]) expect(page).not.toContain(row.token);
+  expect(page).not.toContain("data-token");
 
+  const END = "/api/auth/stem/sessions/end";
+  const phone = list.find((s) => s.ipAddress === "203.0.113.51")!;
+  const mine = list.find((s) => s.ipAddress === "203.0.113.50")!;
+  // Not someone else's session, not an unknown one, not the one in use, and not without an id.
+  const theirs = (db.prepare(`select s."id" from "session" s join "user" u on u."id" = s."userId" where u."email" = 'someone@example.com'`).get() as { id: string }).id;
+  expect((await laptop(END, { id: theirs })).status).toBe(404);
+  expect((await laptop(END, { id: crypto.randomUUID() })).status).toBe(404);
+  expect((await laptop(END, { id: mine.id })).status).toBe(400);
+  expect((await laptop(END, {})).status).toBe(400);
+  expect((await laptop(END, { id: 7 })).status).toBe(400);
+  expect((db.prepare(`select count(*) as n from "session"`).get() as { n: number }).n).toBe(3);
   // Ending the phone's session works from the laptop without a fresh sign-in.
-  const phoneToken = list.find((s) => s.ipAddress === "203.0.113.51")!.token;
-  expect((await laptop("/api/auth/revoke-session", { token: phoneToken })).status).toBe(200);
+  expect((await laptop(END, { id: phone.id })).status).toBe(200);
+  expect((await laptop(END, { id: phone.id })).status).toBe(404);
   expect(((await (await laptop("/api/auth/stem/sessions")).json()) as unknown[]).length).toBe(1);
 
   expect((await browser("203.0.113.53")("/api/auth/stem/sessions")).status).toBe(401);

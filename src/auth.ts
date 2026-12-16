@@ -58,6 +58,9 @@ const OPERATOR_AUDITED: Record<string, string> = { "/admin/oauth2/update-client"
 
 /** Better Auth endpoints that stem has no use for: passwords, email changes and social sign-in. */
 export const UNUSED_PATHS = [
+  // The account page lists and ends sessions through /stem/sessions, by id (src/account.ts).
+  "/list-sessions",
+  "/revoke-session",
   "/sign-up/email",
   "/sign-in/email",
   "/sign-in/social",
