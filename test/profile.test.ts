@@ -19,7 +19,7 @@ describe("cleanName", () => {
     expect(cleanName("🌱".repeat(NAME_MAX + 1))).toBeNull();
   });
   it("refuses long names, control characters, line breaks and characters that reorder text", () => {
-    for (const n of ["x".repeat(NAME_MAX + 1), "x".repeat(1_000_000), "a\nb", "a\r\nb", "a\tb", "a\u0000b", "a\u007fb", "a\u0085b", "a b", "a b", "a‮b", "a⁦b"]) expect(cleanName(n), JSON.stringify(n.slice(0, 12))).toBeNull();
+    for (const n of ["x".repeat(NAME_MAX + 1), "x".repeat(1_000_000), "a\nb", "a\r\nb", "a\tb", "a\u0000b", "a\u007fb", "a\u0085b", "a\u2028b", "a\u2029b", "a\u202eb", "a\u2066b"]) expect(cleanName(n), JSON.stringify(n.slice(0, 12))).toBeNull();
   });
   it("refuses anything that is not text", () => {
     for (const v of [null, undefined, 1, true, {}, ["a"]]) expect(cleanName(v)).toBeNull();
@@ -43,7 +43,7 @@ describe("the profile a person can set", () => {
   });
 
   it("refuses names outside the rules and leaves the stored one alone", async () => {
-    for (const name of ["", "   ", "x".repeat(NAME_MAX + 1), "Pat\nExample", "Pat‮elpmaxE", 7, null, { a: 1 }]) {
+    for (const name of ["", "   ", "x".repeat(NAME_MAX + 1), "Pat\nExample", "Pat\u202eelpmaxE", 7, null, { a: 1 }]) {
       const r = await b.json(UPDATE, { name });
       expect(r.status, JSON.stringify(name)).toBe(400);
     }
