@@ -82,7 +82,7 @@ export function fromMandate(apps: AppDef[], m: Detail): FormValues {
   return v;
 }
 
-const nat = (s: string) => (/^\d{1,12}$/.test(s) ? Number(s) : NaN);
+const nat = (s: string) => (/^\d{1,12}$/.test(s) ? Number(s) : Number.NaN);
 const listed = (options: Options, s: string) => options.some(([n]) => String(n) === s);
 
 /** The lifetime in seconds: the long choice under "More options" wins when it is set. */

@@ -13,7 +13,7 @@ const badge = (s: Shown) => `<span class="st ${s.cls}"><i aria-hidden="true">${s
 /** The four words, read out with commas so a screen reader doesn't run them together. */
 const words = (w: string[]) => `<strong class="words" aria-label="${esc(w.join(", "))}">${esc(w.join(" · "))}</strong>`;
 const title = (e: { name: string | null; purpose: string }) => e.name || e.purpose;
-const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NaN);
 const where = (a: Ask) => `${a.at ? stamp(a.at) : ""}${a.country ? `, from ${esc(countryName(a.country))}` : ""}`;
 const countryName = (code: string) => { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase()) || code; } catch { return code; } };
 

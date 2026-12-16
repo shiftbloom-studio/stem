@@ -135,13 +135,26 @@ export const encodePending = (p: Pending): string => JSON.stringify({ email: p.e
  * A code step to bring back after a reload: only while the code can still be valid, and only if the
  * stored value is exactly what we wrote. Anything else (tampered, expired, from the future) is dropped.
  */
+/**
+ * The shape check for an address before it is sent or restored: one "@" with text before it, no white space, and a
+ * domain with a dot that has text before it and at least two characters after it. Written without a pattern so its
+ * running time stays linear in the length of the input.
+ */
+export function looksLikeEmail(s: string): boolean {
+  if (/\s/.test(s)) return false;
+  const at = s.indexOf("@");
+  if (at < 1 || at !== s.lastIndexOf("@")) return false;
+  const domain = s.slice(at + 1);
+  return domain.slice(1, -2).includes(".");
+}
+
 export function restorePending(raw: string | null, now: number, lifetimeMs: number): Pending | null {
   if (!raw) return null;
   let v: unknown;
   try { v = JSON.parse(raw); } catch { return null; }
   const p = v as Partial<Pending> | null;
   if (!p || typeof p.email !== "string" || typeof p.sentAt !== "number") return null;
-  if (p.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) return null;
+  if (p.email.length > 254 || !looksLikeEmail(p.email)) return null;
   if (!Number.isFinite(p.sentAt) || p.sentAt > now + 60_000 || now - p.sentAt >= lifetimeMs) return null;
   return { email: p.email, sentAt: p.sentAt };
 }

@@ -738,7 +738,7 @@ export function mandateIdOf(raw: unknown): string | null {
   }
   if (!Array.isArray(v) || v.length !== 1) return null;
   const e = v[0] as Record<string, unknown>;
-  if (!e || typeof e !== "object" || Object.keys(e).sort().join(",") !== "identifier,type" || e.type !== "stem_mandate") return null;
+  if (!e || typeof e !== "object" || Object.keys(e).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(",") !== "identifier,type" || e.type !== "stem_mandate") return null;
   return typeof e.identifier === "string" && UUID.test(e.identifier) ? e.identifier : null;
 }
 
