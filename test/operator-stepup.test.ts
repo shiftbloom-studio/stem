@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { makeEnv as baseEnv, signIn } from "./support";
 import { OPS, makeEnv, browser, db, rows, SoftPasskey, freshOperator } from "./operator-support";
-import { stepUpPage } from "../src/operator/pages";
+import { stepUpPage } from "../src/suite/operator/pages";
 
 const SESSION = /session_token/;
 const sessionCookie = (b: { cookies: Map<string, string> }) => [...b.cookies].find(([k]) => SESSION.test(k) && !/dont_remember/.test(k))?.[1];

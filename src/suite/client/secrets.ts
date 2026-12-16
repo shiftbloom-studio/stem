@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Browser side of shared secrets (src/secrets/plugin.ts): "Shared with you" and "Share a secret" on the account page.
+// Browser side of shared secrets (src/suite/secrets/plugin.ts): "Shared with you" and "Share a secret" on the account page.
 import { startAuthentication } from "@simplewebauthn/browser";
 
 type Fetch = <T>(path: string, init: { method: "GET" | "POST"; body?: unknown; query?: Record<string, string> }) => Promise<{ data: T | null; error: { message?: string; code?: string; status?: number } | null }>;

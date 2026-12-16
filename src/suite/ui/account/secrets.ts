@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Secrets: what people shared with the person (reveal needs a passkey), and, for team admins, the form to share one.
-// The lists and the reveal run in /assets/app.js (src/client/secrets.ts) because a reveal is a passkey ceremony.
-import { frame, head, type Base } from "./shell";
+// The lists and the reveal run in /assets/app.js (src/suite/client/secrets.ts) because a reveal is a passkey ceremony.
+import { frame, head, type Base } from "../../../ui/account/shell";
 
 export function secretsPage(b: Base) {
   const body = `${head({ eyebrow: "your account", title: "Secrets", sub: "API tokens and other secrets people shared with you. Revealing one needs your passkey, and the person who shared it sees when you did." })}

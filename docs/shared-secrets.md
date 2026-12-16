@@ -63,7 +63,7 @@ tab goes to the background.
 
 ## Encryption
 
-Envelope encryption with AES-256-GCM (`src/secrets/crypto.ts`):
+Envelope encryption with AES-256-GCM (`src/suite/secrets/crypto.ts`):
 
 - Each secret gets a random 256-bit data key. It encrypts the value.
 - `SECRETS_KEK` (the key encryption key) encrypts the data key.

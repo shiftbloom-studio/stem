@@ -3,7 +3,7 @@
 import type { Context } from "hono";
 import type { Env } from "../env";
 import { createAuth } from "../auth";
-import { csrfToken, ACCOUNT_CSRF, takeFlash } from "../operator/gate";
+import { csrfToken, ACCOUNT_CSRF, takeFlash } from "../forms";
 import type { Base } from "../ui/account/shell";
 import { uiOf } from "./ui";
 

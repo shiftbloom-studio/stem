@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The operator dashboard's page shell. The components and styles are the shared kit in src/ui/kit.ts, which the
 // account dashboard uses too; they are re-exported here so the operator pages import from one place.
-import { esc, shell, type Flash } from "../kit";
+import { esc, shell, type Flash } from "../../../ui/kit";
 
-export * from "../kit";
+export * from "../../../ui/kit";
 
 export type NavKey = "overview" | "apps" | "orgs" | "people" | "flags";
 

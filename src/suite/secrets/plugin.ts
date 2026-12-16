@@ -10,12 +10,12 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthEndpoint, sessionMiddleware, APIError } from "better-auth/api";
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
-import type { Env } from "../env";
-import type { Mail } from "../email";
-import { secretSharedMail } from "../email";
-import { query } from "../db";
-import { b64u } from "../passes/rsa";
-import { coarseIp } from "../sealed";
+import type { Env } from "../../env";
+import type { Mail } from "../../email";
+import { secretSharedMail } from "./mail";
+import { query } from "../../db";
+import { b64u } from "../../passes/rsa";
+import { coarseIp } from "../../sealed";
 import { keyring, open, seal, secretsEnabled } from "./crypto";
 
 const DAY_MS = 24 * 3600 * 1000;

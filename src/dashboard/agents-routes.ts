@@ -5,7 +5,7 @@
 // with the account dashboard's form check and a per-session limit.
 import { Hono } from "hono";
 import { createAuth } from "../auth";
-import { checkCsrfFor, setFlash, ACCOUNT_CSRF } from "../operator/gate";
+import { checkCsrfFor, setFlash, ACCOUNT_CSRF } from "../forms";
 import { mutationLimit } from "../operator/limit";
 import { mandateApps, mandatesEnabled } from "../mandates/plugin";
 import { messagePage } from "../ui/pages";

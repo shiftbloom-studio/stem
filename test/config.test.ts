@@ -3,6 +3,8 @@
 import { describe, it, expect } from "vitest";
 import { randomBytes } from "node:crypto";
 import { validateEnv } from "../src/config";
+// The Worker as it is deployed: its entry adds the suite, which checks its own variables (SECRETS_KEK).
+import "../src/index";
 import type { Env } from "../src/env";
 
 const LEGAL = JSON.stringify({ name: "Jane Doe", street: "Example St 1", city: "12345 Town", country: { en: "Germany", de: "Deutschland" }, email: "jane@example.test", authority: "Authority" });

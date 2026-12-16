@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { Browser, login, signIn, type Client } from "./support";
 import { makeEnv, browser, db, rows, SoftPasskey, freshOperator, raw, tokenOf, form } from "./operator-support";
-import { operatorRoutes } from "../src/operator/routes";
+import { operatorRoutes } from "../src/suite/operator/routes";
 import { handles, stopMandates, sameAddress } from "../src/operator/service";
 import { overview } from "../src/operator/read";
 import { createAuth } from "../src/auth";

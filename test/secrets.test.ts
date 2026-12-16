@@ -6,8 +6,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, generateKeyPairSync, sign as nodeSign, type KeyObject } from "node:crypto";
 import type { Env } from "../src/env";
 import { Browser, makeEnv as baseEnv, op, signIn, sent, ORIGIN, OPERATOR } from "./support";
-import { keyring, seal, open, parseKek, SealedError } from "../src/secrets/crypto";
-import { cleanupSecrets, grantStatus, hasOpenSecrets } from "../src/secrets/plugin";
+import { keyring, seal, open, parseKek, SealedError } from "../src/suite/secrets/crypto";
+import { cleanupSecrets, grantStatus, hasOpenSecrets } from "../src/suite/secrets/plugin";
 import { cleanup } from "../src/cleanup";
 import { createAuth } from "../src/auth";
 

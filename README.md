@@ -59,7 +59,8 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | --- | --- |
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
-| `src/operator/`, `src/ui/operator/` | The operator dashboard: gate, routes, actions, read models, audit log, and its pages and components. |
+| `src/operator/` | Operator actions, read models, the audit log and the rule for who is an operator. |
+| `src/suite/` | The suite on top of the sign-in service: the operator dashboard's pages, shared secrets, feature flags per app, and the Teams and Secrets areas of the account page. stem's own code reaches it only through `src/extensions.ts`; `test/boundary.test.ts` fails on any other import from it. |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
 | `src/config.ts` | `validateEnv`: checks the variables and secrets once. A fatal mistake (`STEM_URL`, `BETTER_AUTH_SECRET`, the email pair) makes `src/index.ts` answer 503; other wrong variables only log a warning and switch their feature off. |
 | `src/passes/` | Privacy Pass issuer: daily blind-RSA keys, the issuer directory, the per-account daily allowance. |

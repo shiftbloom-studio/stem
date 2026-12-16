@@ -3,8 +3,8 @@
 // add or invite someone, change a role or remove a member. Renaming and deleting stay with the app's directory API.
 import { operatorPage, head, crumbs, table, row, rowHead, cell, when, day, empty, field, hidden, errorSummary, confirmForm, confirmLink, confirmPage, kv, esc, plural, count, type FieldError, type Col } from "./kit";
 import type { Base } from "./overview";
-import type { orgList, orgDetail, OrgSort } from "../../operator/read";
-import { STEM_WIDE } from "../../operator/read";
+import type { orgList, orgDetail, OrgSort } from "../../../operator/read";
+import { STEM_WIDE } from "../../../operator/read";
 
 type List = Awaited<ReturnType<typeof orgList>>;
 type Detail = NonNullable<Awaited<ReturnType<typeof orgDetail>>>;

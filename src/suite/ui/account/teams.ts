@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Teams: the person's teams and which one apps open first.
-import { frame, head, esc, item, jsButton, needsScript, type Base } from "./shell";
+import { frame, head, esc, item, jsButton, needsScript, type Base } from "../../../ui/account/shell";
 
 export type TeamRow = { id: string; name: string; role: string; primary: boolean; stem_wide: boolean };
 

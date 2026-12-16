@@ -10,10 +10,10 @@ const UPDATED = { en: "Last updated: 3 December 2026", de: "Stand: 3. Dezember 2
 
 /** sealed: sealed apps are on (src/sealed.ts), so sessions keep the network and browser only.
  * passkeyNotice: people get an email when a passkey is added (src/passkey-notice.ts).
- * secrets: shared secrets are on (src/secrets/plugin.ts). */
+ * secrets: shared secrets are on (src/suite/secrets/plugin.ts). */
 export type LegalOptions = { turnstile: boolean; sealed?: boolean; passkeyNotice?: boolean; secrets?: boolean; analytics?: boolean };
 
-// Shown when SECRETS_KEK is set (src/secrets/plugin.ts).
+// Shown when SECRETS_KEK is set (src/suite/secrets/plugin.ts).
 const SECRETS_EN = `<h2>Shared secrets</h2>
 <p>Owners and admins of a stem-wide team can share secrets, such as API tokens, with people. For each secret we store its name, an optional note, the value encrypted with a key of its own (which is itself encrypted), who shared it, with whom, when it expires, and how often each person may reveal it. You reveal a secret on your account page with your passkey. For every share, reveal and withdrawal we keep who did it, when, and the network of the IP address (its first three of four parts); the person who shared the secret can see this. We email you when something is shared with you, never the secret itself. The encrypted value is deleted as soon as the secret expires, is withdrawn or has been revealed as often as allowed, and everything else about it 90 days later. If you get a secret before you have an account, an unconfirmed account is created for your address and kept while the secret waits for you. The legal basis is the interest of the team and of you in working together (Art. 6(1)(f) GDPR).</p>
 `;

@@ -18,7 +18,7 @@ import { exportMandates, mandates, mandatesEnabled, stopMandatesOf } from "./man
 import { mandateExtension } from "./mandates/device-grant";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
-import { sharedSecrets, exportSecrets } from "./secrets/plugin";
+import { extensionExport, extensionPlugins } from "./extensions";
 import { operatorActions, audit } from "./operator/audit";
 import { operatorPasskeys } from "./operator/passkeys";
 import { jwksOptions } from "./signing";
@@ -97,7 +97,7 @@ export const USER_ORG_PATHS = new Set([
 const teamsClaim = (t: { orgs: Record<string, string>; primary: string | null }) => (t.primary ? { orgs: t.orgs, primary_org: t.primary } : { orgs: t.orgs });
 
 /**
- * `opts.dashboard` is set only by the operator dashboard's own code (src/operator/routes.ts): its pages write a more
+ * `opts.dashboard` is set only by the operator dashboard's own code (src/suite/operator/routes.ts): its pages write a more
  * specific audit row themselves, so the automatic one for client changes stays out. It is an argument of this
  * function, not something a request can carry, so a caller with the operator token can't use it to skip the audit.
  */
@@ -206,7 +206,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET!, endpoints: ["/email-otp/send-verification-otp"], allowedHostnames: [url.hostname] })]
         : []),
       emailLimits(),
-      accountTools(async (user) => ({ ...(await exportSecrets(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
+      accountTools(async (user) => ({ ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
       operatorPasskeys(env),
       mandates(env),
@@ -214,7 +214,8 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
       sealedTokens(env),
       usageEvents(env, exec),
       passkeyNotice(env, (mail) => background(exec, sendMail(env, mail))),
-      sharedSecrets(env, (mail) => background(exec, sendMail(env, mail))),
+      // What the suite runs inside this instance (src/extensions.ts): shared secrets.
+      ...extensionPlugins(env, (mail) => background(exec, sendMail(env, mail))),
       emailOTP({
         otpLength: 6,
         expiresIn: CODE_LIFETIME_MS / 1000,
