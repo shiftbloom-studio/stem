@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The operator dashboard at /operator: Overview, Apps & clients, Organizations, People.
+// The operator dashboard at /operator: Overview, Apps & clients, Organizations, People, Flags.
 // Every route sits behind operatorGate (src/operator/gate.ts), and every POST passes the form check (origin, fetch
 // metadata, per-session token) in one middleware before its handler runs. A mutation writes one audit row after it
 // succeeded. GET renders, POST changes and then redirects with a flash message, except the two POSTs that show a
@@ -19,6 +19,8 @@ import { overviewPage, type Base } from "../ui/operator/overview";
 import { appsPage, clientPage, disablePage, rotatePage, secretOnlyPage, type ClientForm } from "../ui/operator/apps";
 import { orgsPage, orgPage, removeMemberPage, type OrgQuery, type TeamForm } from "../ui/operator/orgs";
 import { peoplePage, personPage, endSessionPage, endAllPage, removeKeyPage, deletePage } from "../ui/operator/people";
+import { flagsPage, flagOffPage, flagRemovePage, type FlagForm } from "../ui/operator/flags";
+import * as flags from "../flags";
 import { plural, type FieldError } from "../ui/operator/kit";
 
 type C = Context<OperatorApp>;
@@ -394,6 +396,54 @@ export function operatorRoutes() {
     }
     await log(c, { action: "person.delete", targetType: "person", targetId: p.user.id, summary: `Deleted the account of person ${short(p.user.id)}`, detail: { passkeys: counts.passkeys, sessions: counts.sessions, memberships: counts.memberships, apps: done.apps, mandates: done.mandates } });
     return back(c, "/operator/people", "ok", "The account is deleted.");
+  });
+
+  // ---------- flags ----------
+  const flagOf = async (c: C) => {
+    const app = c.req.param("app") || "";
+    const key = c.req.param("key") || "";
+    return flags.FLAG_APP.test(app) && flags.FLAG_KEY.test(key) ? flags.getFlag(c.env, app, key) : null;
+  };
+  const flagsView = async (c: C, o: { values?: FlagForm; errors?: FieldError[] } = {}, code: 200 | 422 = 200) =>
+    c.html(flagsPage(await base(c, !o.errors), { flags: await flags.listFlags(c.env), ...o }), code);
+
+  op.get("/flags", (c) => flagsView(c));
+
+  op.post("/flags", async (c) => {
+    const f = await c.req.parseBody();
+    const values: FlagForm = { app: str(f.app, 60).toLowerCase(), key: str(f.key, 60).toLowerCase(), description: str(f.description, 400), enabled: f.enabled === "1" };
+    const errors: FieldError[] = [];
+    if (!flags.FLAG_APP.test(values.app!)) errors.push({ field: "app", message: "Enter the app's name: 2 to 40 lowercase letters, digits or dashes, starting with a letter." });
+    if (!flags.FLAG_KEY.test(values.key!)) errors.push({ field: "key", message: "Enter the flag's name: 2 to 40 lowercase letters, digits or dashes, starting with a letter." });
+    if (values.description!.length > flags.FLAG_DESCRIPTION_MAX) errors.push({ field: "description", message: `Keep the description to ${flags.FLAG_DESCRIPTION_MAX} characters.` });
+    if (!errors.length && (await flags.countFlags(c.env, values.app!)) >= flags.FLAGS_PER_APP) errors.push({ field: "app", message: `${values.app} already has ${flags.FLAGS_PER_APP} flags. Remove one first.` });
+    if (!errors.length && !(await flags.addFlag(c.env, { app: values.app!, key: values.key!, enabled: !!values.enabled, description: values.description! }))) errors.push({ field: "key", message: `${values.app} already has a flag called ${values.key}.` });
+    if (errors.length) return flagsView(c, { values, errors }, 422);
+    await log(c, { action: "flag.create", targetType: "flag", targetId: `${values.app}/${values.key}`, summary: `Added flag ${values.key} for app ${values.app}, switched ${values.enabled ? "on" : "off"}`, detail: { enabled: !!values.enabled } });
+    return back(c, "/operator/flags", "ok", `Added, switched ${values.enabled ? "on" : "off"}. ${values.app} picks it up within about a minute.`);
+  });
+
+  op.get("/flags/:app/:key/off", async (c) => { const f = await flagOf(c); return f ? c.html(flagOffPage(await base(c), f)) : c.notFound(); });
+  op.get("/flags/:app/:key/remove", async (c) => { const f = await flagOf(c); return f ? c.html(flagRemovePage(await base(c), f)) : c.notFound(); });
+
+  for (const [verb, enabled] of [["on", true], ["off", false]] as const) {
+    op.post(`/flags/:app/:key/${verb}`, async (c) => {
+      const f = await flagOf(c);
+      if (!f) return c.notFound();
+      if (f.enabled !== enabled) {
+        await flags.setFlag(c.env, f.app, f.key, enabled);
+        await log(c, { action: `flag.${verb}`, targetType: "flag", targetId: `${f.app}/${f.key}`, summary: `Switched ${verb} flag ${f.key} for app ${f.app}` });
+      }
+      return back(c, "/operator/flags", "ok", `${f.key} is ${verb} for ${f.app}. The app picks it up within about a minute.`);
+    });
+  }
+
+  op.post("/flags/:app/:key/remove", async (c) => {
+    const f = await flagOf(c);
+    if (!f) return c.notFound();
+    await flags.removeFlag(c.env, f.app, f.key);
+    await log(c, { action: "flag.remove", targetType: "flag", targetId: `${f.app}/${f.key}`, summary: `Removed flag ${f.key} from app ${f.app}`, detail: { was: f.enabled } });
+    return back(c, "/operator/flags", "ok", `Removed. ${f.app} uses its own default for ${f.key} now.`);
   });
 
   return op;

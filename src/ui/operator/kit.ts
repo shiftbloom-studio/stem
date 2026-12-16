@@ -5,13 +5,14 @@ import { esc, shell, type Flash } from "../kit";
 
 export * from "../kit";
 
-export type NavKey = "overview" | "apps" | "orgs" | "people";
+export type NavKey = "overview" | "apps" | "orgs" | "people" | "flags";
 
 const NAV: [NavKey, string, string, string][] = [
   ["overview", "/operator", "Overview", "Overview"],
   ["apps", "/operator/apps", "Apps & clients", "Apps"],
   ["orgs", "/operator/orgs", "Organizations", "Teams"],
   ["people", "/operator/people", "People", "People"],
+  ["flags", "/operator/flags", "Flags", "Flags"],
 ];
 
 export type OperatorShellOpts = {
