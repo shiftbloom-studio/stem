@@ -66,14 +66,14 @@ export const sha256b64u = async (s: string) => {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
   let out = "";
   for (const x of d) out += String.fromCharCode(x);
-  return btoa(out).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(out).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
 };
 
 /** 256 random bits, base64url (43 characters). Stored only as its SHA-256. */
 export function newDeviceCode() {
   let s = "";
   for (const x of crypto.getRandomValues(new Uint8Array(32))) s += String.fromCharCode(x);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
 }
 
 type Db = {

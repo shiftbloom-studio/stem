@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, expect } from "vitest";
-import { PENDING_KEY, encodePending, restorePending, CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_CANCELLED, STEP_UP_TIMED_OUT, STEP_UP_NOT_STARTED } from "../src/client/signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, looksLikeEmail, CAPTCHA_WAIT_MS, resendCaptchaStep, DEFAULT_RESEND_MS, PASSKEY_IDLE_MS, formatCountdown, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_CANCELLED, STEP_UP_TIMED_OUT, STEP_UP_NOT_STARTED } from "../src/client/signin-helpers";
 import { SEND_INTERVAL_MS } from "../src/limits";
 
 describe("sign-in helpers", () => {
@@ -107,5 +107,19 @@ describe("the operator step-up helpers", () => {
     expect(stepUpFailure({ status: 403 }, 0)).toMatch(/bot check/);
     expect(stepUpFailure(null, 0)).toMatch(/full sign-in page/);
     for (const m of [STEP_UP_CANCELLED, STEP_UP_TIMED_OUT, STEP_UP_NOT_STARTED, stepUpFailure({ code: "PASSKEY_NOT_FOUND" }, 0), stepUpFailure({ status: 500 }, 0)]) expect(m).not.toMatch(/email/i);
+  });
+});
+
+describe("looksLikeEmail", () => {
+  it("accepts and rejects exactly what the earlier pattern did", () => {
+    const earlier = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const cases = ["a@example.com", "a@b.co", "a.b+c@sub.example.org", "a@b.c", "a@.co", "a@b.", "a@b", "@b.co", "a@@b.co", "a@b@c.co", "a b@c.co", "a@b c.co", "a@b.c o", "a@b..co", "a@b.co.", "a@..cc", "", "@", "a@\tb.co", "ä@ö.de", "a@b.c\u00a0d"];
+    for (const c of cases) expect(looksLikeEmail(c), JSON.stringify(c)).toBe(earlier.test(c));
+  });
+  it("stays fast on a long hostile input", () => {
+    const hostile = `a@${".".repeat(200_000)}`;
+    const t = performance.now();
+    looksLikeEmail(hostile);
+    expect(performance.now() - t).toBeLessThan(200);
   });
 });

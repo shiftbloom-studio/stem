@@ -162,6 +162,9 @@ const right = (a, base = {}) => {
   return r;
 };
 
+/** What stem answered, without control characters: nothing from the network may steer the terminal or forge a log line. */
+const printable = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const a = args(rest);
@@ -173,8 +176,8 @@ async function main() {
     try { key = JSON.parse(readFileSync(out, "utf8")).key; } catch { key = undefined; }
     if (!key) { key = await newKey(String(a.alg || "ML-DSA-65")); writeFileSync(out, JSON.stringify({ chain: [], key }), { mode: 0o600 }); }
     const r = await assignMandate(String(a.stem).replace(/\/$/, ""), String(a.mandate), { key });
-    console.error(`asked stem for the mandate. the person must confirm:  ${r.key_words.split(" ").join(" · ")}   code ${r.user_code}`);
-    console.error(`or send them: ${r.verification_uri_complete}`);
+    console.error(`asked stem for the mandate. the person must confirm:  ${printable(r.key_words).split(" ").join(" · ")}   code ${printable(r.user_code)}`);
+    console.error(`or send them: ${printable(r.verification_uri_complete)}`);
     const wallet = await r.wait();
     writeFileSync(out, JSON.stringify(wallet), { mode: 0o600 });
     const exp = JSON.parse(Buffer.from(wallet.chain[0].split(".")[1], "base64url").toString()).exp;

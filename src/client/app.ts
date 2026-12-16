@@ -7,7 +7,7 @@ import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { approveMandate } from "./mandates";
 import { agents } from "./agents";
 import { secrets } from "./secrets";
-import { PENDING_KEY, encodePending, restorePending, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_NOT_STARTED, DEFAULT_RESEND_MS } from "./signin-helpers";
+import { PENDING_KEY, encodePending, restorePending, looksLikeEmail, CAPTCHA_FAILED_MESSAGE, CAPTCHA_NEEDED_MESSAGE, PASSKEY_TIMEOUT_MESSAGE, formatCountdown, isNotFresh, messageForCode, nextSendAt, passkeyTimedOut, remainingMs, resendAnnouncement, resendCaptchaStep, resendLabel, sameOriginPath, sendFailure, stepUpFailure, STEP_UP_NOT_STARTED, DEFAULT_RESEND_MS } from "./signin-helpers";
 import { operator } from "./operator";
 
 // Pages with a Turnstile widget get Cloudflare's clearance cookie once it has solved (pre-clearance).
@@ -366,7 +366,7 @@ function signIn() {
       fail(null);
       const emailInput = $<HTMLInputElement>("email");
       email = (emailInput?.value || "").trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fail("That doesn't look like an email address. Check it for typos.", emailInput); return; }
+      if (!looksLikeEmail(email)) { fail("That doesn't look like an email address. Check it for typos.", emailInput); return; }
       const captcha = captchaToken();
       if (hasCaptcha() && !captcha) { fail("Wait a moment for the check to finish, then try again."); return; }
       const res = await requestCode(captcha);
