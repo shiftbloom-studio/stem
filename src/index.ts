@@ -17,7 +17,7 @@ import { legalPage, LEGAL_PATHS } from "./ui/legal";
 import { cleanup, cleanupMandates, cleanupOperator } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
-import { MandateGatewayBase, authorize } from "./mandates/authorize";
+import { type AuthorizeInput, MandateGatewayBase, authorize } from "./mandates/authorize";
 import { approvePage, answeredPage, codeEntryPage } from "./mandates/page";
 import { askingOf, mandateApps, mandatesEnabled, type DraftRow, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
@@ -311,7 +311,8 @@ app.post("/api/mandates/authorize", async (c) => {
     const { success } = await c.env.API_RL.limit({ key: c.req.header("cf-connecting-ip") || "unknown" });
     if (!success) return c.json({ allowed: false, reason: "rate_limited", message: "Too many requests." }, 429);
   }
-  const body = await c.req.json().catch(() => null);
+  // authorize() validates the shape itself, so an unparsable body may pass as null.
+  const body = (await c.req.json().catch(() => null)) as AuthorizeInput;
   const r = await authorize(c.env, body);
   return c.json(r, r.allowed ? 200 : r.reason === "invalid_request" ? 400 : 403);
 });
