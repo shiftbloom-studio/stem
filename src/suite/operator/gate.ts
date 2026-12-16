@@ -5,15 +5,12 @@
 import type { Context, MiddlewareHandler } from "hono";
 import type { Env } from "../../env";
 import { createAuth } from "../../auth";
-import { strengthClaims } from "../../strength";
 import { safeNext } from "../../util";
-import { audit } from "../../operator/audit";
-import { operatorEmails, isOperatorUser, OPERATOR_FRESH_S } from "../../operator/operators";
+import { checkOperator, noteEntry, operatorEmails, type Operator } from "../../operator/operators";
 import { checkCsrfFor, OPERATOR_CSRF } from "../../forms";
-import { query } from "../../db";
 import { stepUpPage, notHerePage } from "./pages";
 
-export type OperatorSession = { userId: string; email: string; name: string; sessionId: string };
+export type OperatorSession = Operator;
 export type OperatorApp = { Bindings: Env; Variables: { operator: OperatorSession } };
 type C = Context<OperatorApp>;
 
@@ -35,28 +32,21 @@ export const operatorGate: MiddlewareHandler<OperatorApp> = async (c, next) => {
   const auth = createAuth(c.env, c.executionCtx as never);
   const s = await auth.api.getSession({ headers: c.req.raw.headers }).catch(() => null);
   if (!s) return c.redirect(`/sign-in?prompt=login&next=${encodeURIComponent(c.req.method === "GET" ? safeNext(url.pathname + url.search, "/operator") : "/operator")}`, 302);
-  if (!isOperatorUser(c.env, s.user)) return notHere();
   const db = (await auth.$context).adapter;
-  const claims = await strengthClaims(db as never, s.session.id);
-  const age = Math.floor(Date.now() / 1000) - (claims.signed_in_at ?? 0);
-  if (claims.auth_method !== "passkey" || age > OPERATOR_FRESH_S) {
+  // The rule itself is stem's (src/operator/operators.ts); this gate only turns its answer into a page.
+  const check = await checkOperator(c.env, db as never, s);
+  if (!check.ok) {
+    if (check.reason !== "needs_passkey") return notHere();
     const pk = await db.findOne<{ id: string }>({ model: "passkey", where: [{ field: "userId", value: s.user.id }] });
     const back = c.req.method === "GET" ? safeNext(url.pathname + url.search, "/operator") : "/operator";
-    return page(stepUpPage(c.env, { hasPasskey: !!pk, next: back, usedPasskey: claims.auth_method === "passkey" }), 403);
+    return page(stepUpPage(c.env, { hasPasskey: !!pk, next: back, usedPasskey: check.usedPasskey }), 403);
   }
-  c.set("operator", { userId: s.user.id, email: s.user.email, name: s.user.name, sessionId: s.session.id });
-  await enterOnce(c, new Date(s.session.createdAt).getTime());
+  c.set("operator", check.operator);
+  await noteEntry(c.env, check, c.req.header("cf-ray"));
   await next();
   c.header("cache-control", "no-store");
   c.header("referrer-policy", "no-referrer");
 };
-
-/** One audit row per fresh passkey sign-in (the session's creation), not per request. */
-async function enterOnce(c: C, signedInAtMs: number) {
-  const { userId } = c.get("operator");
-  const seen = await query<{ id: string }>(c.env.DB, `select "id" from "auditLog" where "actor" = ?1 and "action" = 'operator.enter' and "at" >= ?2 limit 1`, userId, signedInAtMs);
-  if (!seen.length) await audit(c, { actor: userId, action: "operator.enter", targetType: "system", targetId: "-", summary: "Operator signed in to the dashboard" });
-}
 
 // ---------- form check ----------
 
