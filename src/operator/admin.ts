@@ -61,6 +61,12 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const logout = svc.parseUris(uris(b?.post_logout_redirect_uris).join("\n"), { required: false });
       if (logout.error) return fail("invalid_post_logout_redirect_uris", logout.error);
       const app = str(b.app, 40), name = str(b.name, 120), uri = str(b.uri, 300);
+      if (uri) {
+        const u = svc.parseUris(uri, { required: true });
+        if (u.error || u.uris.length !== 1) return fail("invalid_uri", "Use one full https:// address.");
+      }
+      // One name per app, so the list of an app's clients tells them apart.
+      if (name && (await read.clients(env, auth())).some((x) => x.app === app && x.name.toLowerCase() === name.toLowerCase())) return fail("name_taken", "This app already has a client with that name.");
       let made;
       try {
         made = await svc.createClient(env, auth(), { app, name, redirect_uris: redirect.uris, post_logout_redirect_uris: logout.uris, resources: uris(b.resources), uri: uri || undefined, skip_consent: b.skip_consent === true });
@@ -191,7 +197,8 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
 
     // ---------- people ----------
     peopleList: (after?: string) => read.peopleList(env, typeof after === "string" ? after : undefined),
-    findPeople: (text: string) => svc.findPeople(env, str(text, 254)),
+    /** By address or a part of it, two characters at least. */
+    findPeople: async (text: string): ReturnType<typeof svc.findPeople> => (str(text, 254).length < 2 ? { exact: null, matches: [] } : svc.findPeople(env, str(text, 254))),
     personDetail: async (id: string) => personOf(id),
     deletionCounts: async (userId: string) => ((await personOf(userId)) ? svc.deletionCounts(env, auth(), userId) : null),
 
@@ -230,11 +237,13 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       return { ok: true as const, data };
     },
 
-    /** Deletes an account for good. Not the operator's own: that is done on the account page. */
-    async deletePerson(userId: string) {
+    /** Deletes an account for good. Not the operator's own: that is done on the account page. `confirmEmail` is the
+     * person's address as the operator typed it to confirm; without a match nothing is deleted. */
+    async deletePerson(userId: string, confirmEmail: string) {
       const p = await personOf(userId);
       if (!p) return fail("not_found");
       if (p.user.id === operator.userId) return fail("own_account");
+      if (!svc.sameAddress(str(confirmEmail, 254), p.user.email)) return fail("confirmation_mismatch");
       const counts = await svc.deletionCounts(env, auth(), p.user.id);
       const done = await svc.deletePerson(env, auth(), p.user.id).catch((e) => {
         if (!(e instanceof svc.DeleteFailed)) throw e;

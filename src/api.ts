@@ -126,13 +126,13 @@ export function apiRoutes() {
 
   /** Registers a confidential web client for an app. The secret is shown once. */
   op.post("/clients", async (c) => {
-    const b = await body<{ app?: string; name?: string; redirect_uris?: string[]; post_logout_redirect_uris?: string[]; resources?: string[]; uri?: string; logo_uri?: string; skip_consent?: boolean }>(c);
+    const b = await body<{ app?: string; name?: string; redirect_uris?: string[]; post_logout_redirect_uris?: string[]; resources?: string[]; uri?: string; logo_uri?: string; skip_consent?: boolean; admin?: boolean }>(c);
     if (!b) return err(c, 400, "invalid_app", "app: lowercase letters, digits and dashes");
     // The same function the dashboard uses, so the two can't drift: validation, sealed apps, resources.
     const made = await createClient(c.env, c.get("auth"), b);
     if (!made.ok) return err(c, 400, made.error, made.detail);
-    const { _sealed: sealed, _resources: resourceCount, ...created } = made.client;
-    await audit(c, { actor: "token", action: "client.create", targetType: "client", targetId: String(created.client_id ?? "-"), summary: `Created client for app ${b.app}`, detail: { app: b.app, sealed, resources: resourceCount } });
+    const { _sealed: sealed, _resources: resourceCount, _admin: admin, ...created } = made.client;
+    await audit(c, { actor: "token", action: "client.create", targetType: "client", targetId: String(created.client_id ?? "-"), summary: `Created client for app ${b.app}`, detail: { app: b.app, sealed, resources: resourceCount, ...(admin ? { admin: true } : {}) } });
     return c.json(created, 201);
   });
 

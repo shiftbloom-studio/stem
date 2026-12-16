@@ -15,6 +15,14 @@ export const operatorEmails = (env: Env): Set<string> => new Set((env.OPERATORS 
 /** Only verified accounts count: an unconfirmed account made for an address it doesn't control is nobody. */
 export const isOperatorUser = (env: Env, user: { email: string; emailVerified?: boolean | null }) => !!user.emailVerified && operatorEmails(env).has(user.email.trim().toLowerCase());
 
+/** The one app that may act for signed-in operators through the admin gateway (ADMIN_APP), or null when it is off. */
+export const adminApp = (env: Env): string | null => {
+  const app = (env.ADMIN_APP || "").trim();
+  return /^[a-z][a-z0-9-]{1,39}$/.test(app) ? app : null;
+};
+/** Audience of the access tokens the admin gateway takes (./gateway.ts). Only a client of that app can get one. */
+export const adminAudience = (env: Env) => `${env.STEM_URL}/admin`;
+
 /** An operator the rule below accepted for one request. */
 export type Operator = { userId: string; email: string; name: string; sessionId: string };
 

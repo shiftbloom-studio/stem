@@ -59,7 +59,7 @@ If `BETTER_AUTH_SECRET` leaks, replace it too (`npx wrangler secret put BETTER_A
 | --- | --- |
 | `src/auth.ts` | The [Better Auth](https://www.better-auth.com) instance (pinned): email codes, passkeys, organizations, JWT/JWKS and the OAuth provider. |
 | `src/api.ts` | Operator API (`/api/v1/operator/*`) and the per-app directory API (`/api/v1/*`). |
-| `src/operator/` | Operator actions, read models, the audit log and the rule for who is an operator. |
+| `src/operator/` | Operator actions, read models, the audit log, the rule for who is an operator, and the `AdminGateway` entrypoint ([docs/admin-gateway.md](docs/admin-gateway.md)). |
 | `src/suite/` | The suite on top of the sign-in service: the operator dashboard's pages, shared secrets, feature flags per app, and the Teams and Secrets areas of the account page. stem's own code reaches it only through `src/extensions.ts`; `test/boundary.test.ts` fails on any other import from it. |
 | `src/index.ts` | Hono app: pages, discovery, security headers, rate limits. |
 | `src/config.ts` | `validateEnv`: checks the variables and secrets once. A fatal mistake (`STEM_URL`, `BETTER_AUTH_SECRET`, the email pair) makes `src/index.ts` answer 503; other wrong variables only log a warning and switch their feature off. |
@@ -118,6 +118,7 @@ Deploy settings (`.env.deploy`, or build variables in Workers Builds):
 | `SEALED_APPS` | Optional. Sealed apps, comma separated app ids. Needs the `PAIRWISE_SECRET` secret. Empty turns them off. See [docs/sealed-apps.md](docs/sealed-apps.md). |
 | `NOTIFY_NEW_PASSKEY` | Optional. `true` emails people whenever a passkey is added to their account, except for the first passkey right after sign-up. |
 | `OPERATORS` | Optional. Email addresses, comma separated, of the people who may open the operator dashboard at `/operator`. They need a verified account and a passkey sign-in from the last 15 minutes. Once an operator has a passkey, passkeys of that account are added and removed, and the account is deleted, only from a passkey sign-in (if all are lost, delete the account's rows in the `passkey` table and add a new one after an email code). Empty turns the dashboard off (404). |
+| `ADMIN_APP` | Optional. App id of the one Worker that may act for signed-in operators through the `AdminGateway` entrypoint, see [docs/admin-gateway.md](docs/admin-gateway.md). Needs `OPERATORS`. Empty turns it off. |
 
 Set `LEGAL` (operator details as JSON, see the comment in `wrangler.jsonc`) as a variable in the Cloudflare dashboard. It fills `/privacy`, `/datenschutz`, `/imprint` and `/impressum`; without it those pages are hidden. `keep_vars` keeps it across deploys.
 

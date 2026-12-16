@@ -76,6 +76,7 @@ describe("changes through the Admin", () => {
     const admin = createAdmin(env, ctx as never, ok.operator);
     const made = await admin.createOrg({ stem_wide: true, name: "Crew", slug: "crew" });
     if (!made.ok) throw new Error(made.error);
+    const guest = await signIn(browser(env), "guest@example.com");
     const before = audited(env).length;
 
     expect(await admin.invite(made.orgId, "x@example.com", "owner", 7)).toMatchObject({ ok: false, error: "invalid_role" });
@@ -84,11 +85,16 @@ describe("changes through the Admin", () => {
     expect(await admin.addMember(made.orgId, "x@example.com", "emperor")).toMatchObject({ ok: false, error: "invalid_role" });
     expect(await admin.setRole(made.orgId, "' or 1=1 --", "member")).toMatchObject({ ok: false, error: "not_found" });
     // The operator's own account and their only passkey are out of reach here.
-    expect(await admin.deletePerson(user.id)).toMatchObject({ ok: false, error: "own_account" });
+    expect(await admin.deletePerson(user.id, "ops@example.com")).toMatchObject({ ok: false, error: "own_account" });
     const own = await admin.personDetail(user.id);
     expect(await admin.removePasskey(user.id, own!.passkeys[0].id)).toMatchObject({ ok: false, error: "own_last_passkey" });
     // A sort that isn't one of the known ones never reaches the query.
     expect((await admin.orgList({ sort: `o."name"; drop table "user"` as never, dir: "asc", page: 1 })).rows).toHaveLength(1);
+
+    // Deleting someone needs their address typed out, here too.
+    expect(await admin.deletePerson(guest.id, "someone-else@example.com")).toMatchObject({ ok: false, error: "confirmation_mismatch" });
+    expect(await admin.deletePerson(guest.id, undefined as never)).toMatchObject({ ok: false, error: "confirmation_mismatch" });
+    expect(rows(env, `select 1 from "user" where "id" = ?`, guest.id)).toHaveLength(1);
 
     expect(audited(env)).toHaveLength(before);
     expect(rows(env, `select 1 from "passkey" where "userId" = ?`, user.id)).toHaveLength(1);

@@ -22,6 +22,7 @@ const OPTIONAL = {
   SEALED_APPS: "Sealed apps, comma separated app ids (docs/sealed-apps.md; also set the PAIRWISE_SECRET secret)",
   NOTIFY_NEW_PASSKEY: "\"true\" emails people whenever a passkey is added to their account",
   OPERATORS: "Email addresses that may open the operator dashboard (/operator), comma separated",
+  ADMIN_APP: "App id of the Worker that may use the admin gateway (docs/admin-gateway.md); needs OPERATORS",
   SIGNING_ALG: "Token signature algorithm: empty/EdDSA or ML-DSA-65; a comma list publishes the others too (first one signs)",
 };
 

@@ -42,7 +42,7 @@ export function jwksOptions(env: Pick<Env, "SIGNING_ALG">) {
   };
 }
 
-type Row = { alg?: string | null; publicKey?: string; createdAt: Date | string | number; expiresAt?: Date | string | number | null };
+type Row = { id?: string; alg?: string | null; publicKey?: string; createdAt: Date | string | number; expiresAt?: Date | string | number | null };
 type Ctx = { context: { adapter: { findMany(q: { model: string }): Promise<Row[]>; create(q: { model: string; data: Record<string, unknown> }): Promise<unknown> } } };
 
 /** How long before a key expires its successor is published. Verifiers that cache the JWKS for a day see it in time. */
@@ -96,6 +96,21 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
     made.push(`${alg} (next)`);
   }
   return made;
+}
+
+/** The published keys, for checking a signature only: read from the table as it is, so this never creates a key.
+ * A retired key still verifies for GRACE_PERIOD, as long as the JWKS lists it. */
+export async function verificationKeys(auth: { $context: Promise<unknown> }, now = Date.now()): Promise<{ keys: Record<string, unknown>[] }> {
+  const ctx = (await auth.$context) as unknown as Ctx["context"];
+  const rows = await ctx.adapter.findMany({ model: "jwks" });
+  const keys: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    if (r.expiresAt && ms(r.expiresAt) + GRACE_PERIOD * 1000 <= now) continue;
+    try {
+      keys.push({ ...(JSON.parse(r.publicKey || "") as Record<string, unknown>), kid: r.id, alg: algOf(r) });
+    } catch { /* a row without a readable public key verifies nothing */ }
+  }
+  return { keys };
 }
 
 /** Thrown when the configured signer's key can't be ensured. Requests that could sign answer 503 instead. */
