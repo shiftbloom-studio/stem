@@ -57,27 +57,33 @@ export const emailLimits = () =>
             const key = await emailKey(email);
             const now = Date.now();
             const byKey = [{ field: "key", value: key }];
+            // Two first requests for one address can arrive together: the unique key lets one of them create the row.
+            const fresh = async (): Promise<Row> => {
+              try {
+                return await db.create<Omit<Row, "id">, Row>({ model: "emailLimit", data: { key, windowStart: new Date(now), sends: 0, verifies: 0, lastSend: null } });
+              } catch (e) {
+                const made = await db.findOne<Row>({ model: "emailLimit", where: byKey });
+                if (!made) throw e;
+                return made;
+              }
+            };
             let row = await db.findOne<Row>({ model: "emailLimit", where: byKey });
             if (!row) {
-              // Two first requests for one address can arrive together: the unique key lets one of them create the row.
-              try {
-                row = await db.create<Omit<Row, "id">, Row>({ model: "emailLimit", data: { key, windowStart: new Date(now), sends: 0, verifies: 0, lastSend: null } });
-              } catch (e) {
-                row = await db.findOne<Row>({ model: "emailLimit", where: byKey });
-                if (!row) throw e;
-              }
+              row = await fresh();
               // Now and then, forget counters nobody has touched for two days.
               if (Math.random() < 0.02) await db.deleteMany({ model: "emailLimit", where: [{ field: "windowStart", operator: "lt", value: new Date(now - 2 * DAY_MS) }] });
             }
-            const byId = [{ field: "id", value: row.id }];
             if (now - new Date(row.windowStart).getTime() > DAY_MS) {
               // A new day for this address. The guard lets one request start it; the others read what it wrote.
+              // A counter this old may be cleaned up in the same moment: the request then counts on a new one.
+              const old = [{ field: "id", value: row.id }];
               const cutoff = new Date(now - DAY_MS);
               row =
-                (await db.incrementOne<Row>({ model: "emailLimit", where: [...byId, { field: "windowStart", operator: "lt", value: cutoff }], increment: {}, set: { windowStart: new Date(now), sends: 0, verifies: 0 } })) ??
-                (await db.findOne<Row>({ model: "emailLimit", where: byId }));
-              if (!row) return;
+                (await db.incrementOne<Row>({ model: "emailLimit", where: [...old, { field: "windowStart", operator: "lt", value: cutoff }], increment: {}, set: { windowStart: new Date(now), sends: 0, verifies: 0 } })) ??
+                (await db.findOne<Row>({ model: "emailLimit", where: old })) ??
+                (await fresh());
             }
+            const byId = [{ field: "id", value: row.id }];
             if (row.verifies >= VERIFY_PER_DAY) throw tooMany("Too many attempts for this address. Try again tomorrow.", EMAIL_DAILY_CODE);
             if (ctx.path === SEND_PATH) {
               if (row.lastSend && now - new Date(row.lastSend).getTime() < SEND_INTERVAL_MS) throw tooMany("We just sent a code. Wait a minute before asking for another.");
