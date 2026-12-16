@@ -36,4 +36,14 @@ describe("Mandate durable object", () => {
     expect(await stub.revoke()).toBe(true);
     expect((await stub.use(use(1))).outcome).toBe("revoked");
   });
+
+  it("keeps a stop that arrives before it is opened, and sets no alarm for it", async () => {
+    const stub = env.MANDATE!.get(env.MANDATE!.idFromName("root-3"));
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    expect(await stub.revoke()).toBe(false);
+    expect(await stub.open(exp, { calls: 5 })).toBe(false);
+    expect((await stub.status()).status).toBe("revoked");
+    expect((await stub.use(use(1))).outcome).toBe("revoked");
+    expect(await runInDurableObject(stub, (_o, state) => state.storage.getAlarm())).toBeNull();
+  });
 });

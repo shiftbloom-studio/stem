@@ -322,8 +322,13 @@ export const mandates = (env: Env) =>
         const { payload, protectedHeader } = await jwtVerify(jwt, EmbeddedJWK, { typ: REQUEST_TYP, algorithms: ["EdDSA", "ES256"], maxTokenAge: 300, clockTolerance: 30 }).catch((e) => {
           throw bad(`request signature: ${(e as Error).message}`);
         });
-        const agentJwk = { ...(protectedHeader.jwk as JWK) };
-        delete agentJwk.d;
+        // Only the public members of the key are kept and signed into the mandate, whatever else the header carried.
+        const sentJwk = protectedHeader.jwk as JWK;
+        const agentJwk: JWK | null =
+          sentJwk.kty === "OKP" && sentJwk.crv === "Ed25519" && typeof sentJwk.x === "string" ? { kty: "OKP", crv: "Ed25519", x: sentJwk.x }
+          : sentJwk.kty === "EC" && sentJwk.crv === "P-256" && typeof sentJwk.x === "string" && typeof sentJwk.y === "string" ? { kty: "EC", crv: "P-256", x: sentJwk.x, y: sentJwk.y }
+          : null;
+        if (!agentJwk) throw bad("the agent key must be Ed25519 or P-256");
         const terms = parseTerms(mandateApps(env), payload as Record<string, unknown>);
         const db = ctx.context.adapter as unknown as Db;
         // A mandate names the person by stem's shared user id. Sealed apps (src/sealed.ts) must never see it.

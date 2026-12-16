@@ -17,7 +17,7 @@ import { legalPage, LEGAL_PATHS } from "./ui/legal";
 import { cleanup, cleanupMandates, cleanupOperator } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
-import { type AuthorizeInput, MandateGatewayBase, authorize } from "./mandates/authorize";
+import { MandateGatewayBase, authorize } from "./mandates/authorize";
 import { approvePage, answeredPage, codeEntryPage } from "./mandates/page";
 import { askingOf, mandateApps, mandatesEnabled, type DraftRow, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
@@ -305,15 +305,40 @@ app.get("/mandates/confirm", async (c) => {
   return noStore(html(approvePage(ui(c.env), { id: row!.id, userCode: row!.userCode, terms: JSON.parse(row!.terms) as RequestTerms, expiresAt: row!.expiresAt }, mandateApps(c.env), !!pk, { name: draft!.name, words: a.words, thumbprint: a.thumbprint, alg: a.alg, at: new Date(a.at), country: a.country })));
 });
 
+const AUTHORIZE_BODY_MAX = 128 * 1024;
+
+/** The body as text, or null once it is longer than `max` bytes. Stops reading at the limit instead of buffering it all. */
+async function readCapped(req: Request, max: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") || 0) > max) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const ch of chunks) { all.set(ch, at); at += ch.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
 /** For apps that can't reach stem through a service binding. Same answer as MandateGateway.authorize. */
 app.post("/api/mandates/authorize", async (c) => {
   if (c.env.API_RL) {
     const { success } = await c.env.API_RL.limit({ key: c.req.header("cf-connecting-ip") || "unknown" });
     if (!success) return c.json({ allowed: false, reason: "rate_limited", message: "Too many requests." }, 429);
   }
-  // authorize() validates the shape itself, so an unparsable body may pass as null.
-  const body = (await c.req.json().catch(() => null)) as AuthorizeInput;
-  const r = await authorize(c.env, body);
+  // A full chain with its proof stays under 64 KB (docs/mandates.md, "Signature algorithm and size"); twice that is the most this route reads.
+  const raw = await readCapped(c.req.raw, AUTHORIZE_BODY_MAX);
+  if (raw === null) return c.json({ allowed: false, reason: "invalid_request", message: "The request is too large." }, 413);
+  let body: unknown = null;
+  try { body = JSON.parse(raw); } catch { /* answered as invalid_request below */ }
+  const r = await authorize(c.env, body as never);
   return c.json(r, r.allowed ? 200 : r.reason === "invalid_request" ? 400 : 403);
 });
 
