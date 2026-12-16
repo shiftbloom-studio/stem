@@ -57,4 +57,7 @@ export interface Env extends PostHogEnv {
   DEV_LOG_EMAIL?: string;
   /** Operator dashboard (/operator): email addresses, comma separated, of the people who may open it. Unset means off (404). */
   OPERATORS?: string;
+  /** Admin gateway (docs/admin-gateway.md): the app id of the one Worker that may act for signed-in operators through
+   * the AdminGateway entrypoint (e.g. "canopy"). Needs OPERATORS. Unset means off. */
+  ADMIN_APP?: string;
 }

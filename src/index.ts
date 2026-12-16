@@ -18,6 +18,7 @@ import { cleanup, cleanupMandates, cleanupOperator } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
 import { MandateGatewayBase, authorize } from "./mandates/authorize";
+import { AdminGatewayBase } from "./operator/gateway";
 import { approvePage, answeredPage, codeEntryPage } from "./mandates/page";
 import { askingOf, mandateApps, mandatesEnabled, type DraftRow, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
@@ -383,3 +384,6 @@ export class AppGateway extends createGateway(app.fetch) {}
 /** Mandates: the Durable Object class (binding MANDATE) and the entrypoint apps bind to (entrypoint "MandateGateway"). */
 export { Mandate };
 export class MandateGateway extends MandateGatewayBase {}
+
+/** The operator's actions for the Worker named in ADMIN_APP (service binding with entrypoint "AdminGateway", docs/admin-gateway.md). */
+export class AdminGateway extends AdminGatewayBase {}

@@ -3,6 +3,7 @@
 // One function per action, so a page and an API route do the same thing. Nothing here writes the audit log or
 // answers a request: the caller does that, after the change went through.
 import type { Env } from "../env";
+import { adminApp, adminAudience } from "./operators";
 import { createAuth, directoryAudience, resourceList, SCOPES, DIRECTORY_SCOPE, OPERATOR_HEADER, type Auth } from "../auth";
 import { isSealedApp, sealedScopes } from "../sealed";
 import { connectedApps, exportData, removeApp, setPrimaryTeam } from "../account";
@@ -73,7 +74,7 @@ export async function lastOwner(db: Adapter, orgId: string, userId: string) {
 
 // ---------- clients ----------
 
-export type ClientInput = { app?: string; name?: string; redirect_uris?: string[]; post_logout_redirect_uris?: string[]; resources?: string[]; uri?: string; logo_uri?: string; skip_consent?: boolean };
+export type ClientInput = { app?: string; name?: string; redirect_uris?: string[]; post_logout_redirect_uris?: string[]; resources?: string[]; uri?: string; logo_uri?: string; skip_consent?: boolean; admin?: boolean };
 export type ServiceError = { ok: false; error: string; detail?: string };
 
 /** Registers a confidential web client for an app. The secret is in the result, once. */
@@ -81,12 +82,16 @@ export async function createClient(env: Env, auth: Auth, b: ClientInput): Promis
   if (!b.app || !APP_ID.test(b.app)) return { ok: false, error: "invalid_app", detail: "app: lowercase letters, digits and dashes" };
   if (!b.name || !Array.isArray(b.redirect_uris) || !b.redirect_uris.length) return { ok: false, error: "invalid_request", detail: "name and redirect_uris are required" };
   const known = new Set(resourceList(env));
+  // The admin audience is never one of the plain resources: only `admin` below links it, and only for one app.
+  known.delete(adminAudience(env));
+  const admin = b.admin === true;
+  if (admin && b.app !== adminApp(env)) return { ok: false, error: "invalid_target", detail: "admin: only for the app named in the ADMIN_APP variable" };
   const resources = (b.resources || []).filter((r) => known.has(r));
   if ((b.resources || []).length !== resources.length) return { ok: false, error: "invalid_target", detail: "every resource must be listed in the RESOURCES variable" };
   // Sealed apps (src/sealed.ts): their own sub per person, no email scope, and opaque access tokens only.
   // Signed access tokens and client-credentials tokens would carry stem's shared user id or reach the directory.
   const sealed = isSealedApp(env, b.app);
-  if (sealed && resources.length) return { ok: false, error: "invalid_target", detail: "sealed apps get opaque access tokens; read the person from /oauth2/userinfo" };
+  if (sealed && (resources.length || admin)) return { ok: false, error: "invalid_target", detail: "sealed apps get opaque access tokens; read the person from /oauth2/userinfo" };
   const sealedClient = sealed
     ? { subject_type: "pairwise" as const, scope: sealedScopes(SCOPES).join(" "), grant_types: ["authorization_code", "refresh_token"], client_credentials_scopes: undefined, resources: undefined }
     : null;
@@ -103,7 +108,7 @@ export async function createClient(env: Env, auth: Auth, b: ClientInput): Promis
       response_types: ["code"],
       scope: SCOPES.join(" "),
       client_credentials_scopes: [DIRECTORY_SCOPE],
-      resources: [...resources, directoryAudience(env)],
+      resources: [...resources, directoryAudience(env), ...(admin ? [adminAudience(env)] : [])],
       skip_consent: b.skip_consent === true,
       enable_end_session: true,
       require_pkce: true,
@@ -111,7 +116,7 @@ export async function createClient(env: Env, auth: Auth, b: ClientInput): Promis
       ...(sealedClient || {}),
     },
   });
-  return { ok: true, client: { ...(created as unknown as Record<string, unknown>), _sealed: sealed, _resources: resources.length } };
+  return { ok: true, client: { ...(created as unknown as Record<string, unknown>), _sealed: sealed, _resources: resources.length, _admin: admin } };
 }
 
 /** Switches a client off or on. A disabled client can't start sign-ins or get tokens, and its app loses the directory API. */

@@ -8,7 +8,8 @@ import { parseLegal } from "./util";
 import { perDay } from "./passes/issuer";
 import { roleNames } from "./roles";
 import { mandateApps } from "./mandates/plugin";
-import { pairwiseSecret, sealedEnabled } from "./sealed";
+import { isSealedApp, pairwiseSecret, sealedEnabled } from "./sealed";
+import { adminApp } from "./operator/operators";
 import { extensionFeatures, extensionWarnings } from "./extensions";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phKey } from "./posthog";
@@ -67,6 +68,11 @@ function check(env: Env): Validation {
   else if (list(env.SEALED_APPS).length && !pairwiseSecret(env)) warn("SEALED_APPS", "needs PAIRWISE_SECRET (at least 32 characters)");
   // The suite checks its own variables (SECRETS_KEK and its previous value, src/suite/index.ts).
   warnings.push(...extensionWarnings(env));
+  if (set(env.ADMIN_APP)) {
+    if (!adminApp(env)) warn("ADMIN_APP", "must be an app id: lowercase letters, digits and dashes, 2 to 40 characters, starting with a letter");
+    else if (!list(env.OPERATORS).length) warn("ADMIN_APP", "needs OPERATORS: without operators nobody can use the admin gateway");
+    else if (isSealedApp(env, adminApp(env)!)) warn("ADMIN_APP", "names a sealed app, which can't get a client for the admin gateway");
+  }
   if (set(env.NOTIFY_NEW_PASSKEY) && !["true", "false"].includes(env.NOTIFY_NEW_PASSKEY!)) warn("NOTIFY_NEW_PASSKEY", 'must be "true", "false" or unset');
 
   // Everything below only switches its feature off or leaves the default; none of it keeps sign-in from working.

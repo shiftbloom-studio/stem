@@ -21,6 +21,7 @@ import { passkeyNotice } from "./passkey-notice";
 import { extensionExport, extensionPlugins } from "./extensions";
 import { operatorActions, audit } from "./operator/audit";
 import { operatorPasskeys } from "./operator/passkeys";
+import { adminApp, adminAudience } from "./operator/operators";
 import { jwksOptions } from "./signing";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
@@ -265,7 +266,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         consentPage: "/consent",
         scopes: [...SCOPES, DIRECTORY_SCOPE],
         clientRegistrationDefaultScopes: [...SCOPES],
-        resources: [...resourceList(env), directoryAudience(env)],
+        resources: [...resourceList(env), directoryAudience(env), ...(adminApp(env) ? [adminAudience(env)] : [])],
         resourceSeedScope: "process",
         accessTokenExpiresIn: ACCESS_TOKEN_TTL,
         m2mAccessTokenExpiresIn: 300,
