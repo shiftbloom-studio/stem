@@ -34,12 +34,15 @@ export type OrgListQuery = { app?: string; sort: read.OrgSort; dir: "asc" | "des
 export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator, ray?: string) {
   if (!isChecked(operator)) throw new Error("createAdmin needs an operator from checkOperator");
   // The pages write their own, more specific audit rows here, so the automatic one for client changes stays out (src/auth.ts).
-  const auth = createAuth(env, exec, { dashboard: true });
+  // Made on first use: an instance nothing waits for still starts up, and a request that ends before that is done cuts
+  // it off, which can stall later requests of the isolate. Whatever asks for it here awaits it.
+  let made: ReturnType<typeof createAuth> | undefined;
+  const auth = () => (made ??= createAuth(env, exec, { dashboard: true }));
   const log = (e: Omit<AuditEntry, "actor">) => audit({ env, req: { header: (n) => (n.toLowerCase() === "cf-ray" ? ray : undefined) } }, { actor: operator.userId, ...e });
   const canChange = () => svc.clientMutationsEnabled(env);
-  const clientOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.clientDetail(env, auth, id) : null);
-  const orgOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.orgDetail(env, auth, id) : null);
-  const personOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.personDetail(env, auth, id) : null);
+  const clientOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.clientDetail(env, auth(), id) : null);
+  const orgOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.orgDetail(env, auth(), id) : null);
+  const personOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.personDetail(env, auth(), id) : null);
 
   return {
     // ---------- what the pages need to know about the deployment ----------
@@ -47,7 +50,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     overview: () => read.overview(env),
 
     // ---------- apps & clients ----------
-    clients: () => read.clients(env, auth),
+    clients: () => read.clients(env, auth()),
     clientDetail: async (id: string) => clientOf(id),
 
     /** Registers a client. The secret is in the answer, once. */
@@ -60,7 +63,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const app = str(b.app, 40), name = str(b.name, 120), uri = str(b.uri, 300);
       let made;
       try {
-        made = await svc.createClient(env, auth, { app, name, redirect_uris: redirect.uris, post_logout_redirect_uris: logout.uris, resources: uris(b.resources), uri: uri || undefined, skip_consent: b.skip_consent === true });
+        made = await svc.createClient(env, auth(), { app, name, redirect_uris: redirect.uris, post_logout_redirect_uris: logout.uris, resources: uris(b.resources), uri: uri || undefined, skip_consent: b.skip_consent === true });
       } catch (e) {
         console.error("[operator] create client failed", e);
         return fail("refused", refusal(e));
@@ -76,7 +79,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const d = await clientOf(clientId);
       if (!d) return fail("not_found");
       if (!canChange()) return fail("client_changes_off");
-      await svc.setClientDisabled(env, auth, d.client.clientId, disabled === true);
+      await svc.setClientDisabled(env, auth(), d.client.clientId, disabled === true);
       await log({ action: `client.${disabled === true ? "disable" : "enable"}`, targetType: "client", targetId: d.client.clientId, summary: `${disabled === true ? "Switched off" : "Switched on"} a client of app ${d.client.app}` });
       return { ok: true as const };
     },
@@ -90,7 +93,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const logout = svc.parseUris(uris(logoutUris).join("\n"), { required: false });
       if (logout.error) return fail("invalid_post_logout_redirect_uris", logout.error);
       try {
-        await svc.updateClientUris(env, auth, d.client.clientId, redirect.uris, logout.uris);
+        await svc.updateClientUris(env, auth(), d.client.clientId, redirect.uris, logout.uris);
       } catch (e) {
         console.error("[operator] update uris failed", e);
         return fail("refused", refusal(e));
@@ -104,7 +107,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const d = await clientOf(clientId);
       if (!d) return fail("not_found");
       if (!canChange()) return fail("client_changes_off");
-      const secret = await svc.rotateSecret(env, auth, d.client.clientId);
+      const secret = await svc.rotateSecret(env, auth(), d.client.clientId);
       // The new secret exists and the old one is dead: a failing audit write must not keep it from the caller.
       await log({ action: "client.rotate_secret", targetType: "client", targetId: d.client.clientId, summary: `Rotated the secret of a client of app ${d.client.app}` }).catch((e) => console.error("[operator] audit of client.rotate_secret failed", e));
       return { ok: true as const, secret };
@@ -121,7 +124,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     async createOrg(b: NewOrg) {
       const stemWide = b?.stem_wide === true;
       const app = str(b?.app, 60), ownerEmail = str(b?.owner_email, 254).toLowerCase();
-      const made = await svc.createOrg(auth, { app: stemWide ? undefined : app, stem_wide: stemWide || undefined, name: str(b?.name, 121), slug: str(b?.slug, 64).toLowerCase(), owner_email: ownerEmail || undefined });
+      const made = await svc.createOrg(auth(), { app: stemWide ? undefined : app, stem_wide: stemWide || undefined, name: str(b?.name, 121), slug: str(b?.slug, 64).toLowerCase(), owner_email: ownerEmail || undefined });
       if (!made.ok) return fail(made.error === "slug_taken" ? "slug_taken" : made.error === "invalid_app" ? "invalid_app" : made.error === "invalid_email" ? "invalid_email" : "invalid_request", made.detail);
       await log({ action: "org.create", targetType: "org", targetId: made.org.id, summary: `Created ${stemWide ? "stem-wide team" : `team for app ${app}`}`, detail: { app: stemWide ? null : app, owner: !!made.owner } });
       return { ok: true as const, orgId: made.org.id, owner: !!made.owner };
@@ -133,7 +136,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const email = str(emailAddress, 254).toLowerCase(), role = str(roleName, 40);
       if (!svc.EMAIL.test(email)) return fail("invalid_email");
       if (!isRole(role, env.ORG_ROLES)) return fail("invalid_role");
-      const r = await svc.addMember(auth, d.org.id, email, role);
+      const r = await svc.addMember(auth(), d.org.id, email, role);
       if (!r.ok) return fail(r.error === "already_member" ? "already_member" : "failed");
       await log({ action: "org.member.add", targetType: "org", targetId: d.org.id, summary: `Added person ${short(r.user.id)} as ${role}`, detail: { user_id: r.user.id, role } });
       return { ok: true as const };
@@ -144,7 +147,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       if (!d || typeof userId !== "string" || !ID.test(userId)) return fail("not_found");
       const role = str(roleName, 40);
       if (!isRole(role, env.ORG_ROLES)) return fail("invalid_role");
-      const r = await svc.setRole(auth, d.org.id, userId, role);
+      const r = await svc.setRole(auth(), d.org.id, userId, role);
       if (!r.ok) return fail(r.error === "last_owner" ? "last_owner" : r.error === "no_change" ? "no_change" : "not_member");
       await log({ action: "org.member.role", targetType: "org", targetId: d.org.id, summary: `Changed role to ${role} for person ${short(userId)}`, detail: { user_id: userId, role, from: r.from } });
       return { ok: true as const, role };
@@ -154,7 +157,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const d = await orgOf(orgId);
       const m = d && typeof userId === "string" && ID.test(userId) ? d.members.find((x) => x.userId === userId) : undefined;
       if (!d || !m) return fail("not_found");
-      const r = await svc.removeMember(auth, d.org.id, m.userId);
+      const r = await svc.removeMember(auth(), d.org.id, m.userId);
       if (!r.ok) return fail(r.error === "last_owner" ? "last_owner" : "not_member");
       await log({ action: "org.member.remove", targetType: "org", targetId: d.org.id, summary: `Removed person ${short(m.userId)} from the team`, detail: { user_id: m.userId, role: m.role } });
       return { ok: true as const };
@@ -168,7 +171,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       if (!svc.EMAIL.test(email)) return fail("invalid_email");
       if (!isRole(role, env.ORG_ROLES) || role === "owner") return fail("invalid_role");
       if (!INVITE_DAYS.includes(days)) return fail("invalid_days");
-      const r = await svc.invite(auth, d.org.id, operator.userId, email, role, days);
+      const r = await svc.invite(auth(), d.org.id, operator.userId, email, role, days);
       if (!r.ok) return fail(r.error === "already_member" ? "already_member" : r.error === "no_owner" ? "no_owner" : "failed");
       const link = `${new URL(env.STEM_URL).origin}/invite/${encodeURIComponent(r.invitation.id)}`;
       const mail = sendMail(env, inviteMail(email, r.org.name, r.inviterName, link, days)).catch((e) => console.error("[mail] invitation failed", e));
@@ -181,7 +184,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     async cancelInvitation(orgId: string, invitationId: string) {
       const d = await orgOf(orgId);
       if (!d || typeof invitationId !== "string" || !ID.test(invitationId)) return fail("not_found");
-      if (!(await svc.cancelInvitation(auth, d.org.id, invitationId))) return fail("not_open");
+      if (!(await svc.cancelInvitation(auth(), d.org.id, invitationId))) return fail("not_open");
       await log({ action: "org.invite.cancel", targetType: "org", targetId: d.org.id, summary: "Cancelled an invitation", detail: { invitation: invitationId } });
       return { ok: true as const };
     },
@@ -190,12 +193,12 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     peopleList: (after?: string) => read.peopleList(env, typeof after === "string" ? after : undefined),
     findPeople: (text: string) => svc.findPeople(env, str(text, 254)),
     personDetail: async (id: string) => personOf(id),
-    deletionCounts: async (userId: string) => ((await personOf(userId)) ? svc.deletionCounts(env, auth, userId) : null),
+    deletionCounts: async (userId: string) => ((await personOf(userId)) ? svc.deletionCounts(env, auth(), userId) : null),
 
     async endAllSessions(userId: string) {
       const p = await personOf(userId);
       if (!p) return fail("not_found");
-      const n = await svc.endAllSessions(auth, p.user.id);
+      const n = await svc.endAllSessions(auth(), p.user.id);
       await log({ action: "person.sessions.end_all", targetType: "person", targetId: p.user.id, summary: `Ended ${n} ${n === 1 ? "session" : "sessions"}`, detail: { sessions: n } });
       return { ok: true as const, sessions: n };
     },
@@ -203,7 +206,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     async endSession(userId: string, sessionId: string) {
       const p = await personOf(userId);
       if (!p || typeof sessionId !== "string" || !ID.test(sessionId)) return fail("not_found");
-      if (!(await svc.endSession(auth, p.user.id, sessionId))) return fail("already_ended");
+      if (!(await svc.endSession(auth(), p.user.id, sessionId))) return fail("already_ended");
       await log({ action: "person.session.end", targetType: "person", targetId: p.user.id, summary: "Ended a session", detail: { session: short(sessionId) } });
       return { ok: true as const };
     },
@@ -213,7 +216,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       if (!p || typeof passkeyId !== "string" || !ID.test(passkeyId)) return fail("not_found");
       // The dashboard needs a passkey, so removing the operator's own last one would lock them out.
       if (p.user.id === operator.userId && p.passkeys.length <= 1 && p.passkeys.some((k) => k.id === passkeyId)) return fail("own_last_passkey");
-      if (!(await svc.removePasskey(auth, p.user.id, passkeyId))) return fail("already_gone");
+      if (!(await svc.removePasskey(auth(), p.user.id, passkeyId))) return fail("already_gone");
       await log({ action: "person.passkey.remove", targetType: "person", targetId: p.user.id, summary: "Removed a passkey", detail: { passkey: short(passkeyId) } });
       return { ok: true as const };
     },
@@ -222,7 +225,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     async personExport(userId: string) {
       const p = await personOf(userId);
       if (!p) return fail("not_found");
-      const data = await svc.personExport(env, auth, p.user);
+      const data = await svc.personExport(env, auth(), p.user);
       await log({ action: "person.export", targetType: "person", targetId: p.user.id, summary: "Exported the person's data" });
       return { ok: true as const, data };
     },
@@ -232,8 +235,8 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const p = await personOf(userId);
       if (!p) return fail("not_found");
       if (p.user.id === operator.userId) return fail("own_account");
-      const counts = await svc.deletionCounts(env, auth, p.user.id);
-      const done = await svc.deletePerson(env, auth, p.user.id).catch((e) => {
+      const counts = await svc.deletionCounts(env, auth(), p.user.id);
+      const done = await svc.deletePerson(env, auth(), p.user.id).catch((e) => {
         if (!(e instanceof svc.DeleteFailed)) throw e;
         return e;
       });
