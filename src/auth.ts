@@ -12,7 +12,7 @@ import type { Env } from "./env";
 import { accessControl } from "./roles";
 import { sendMail, codeMail, inviteMail } from "./email";
 import { teamClaims, type ClaimsAdapter } from "./claims";
-import { timingSafeEqual } from "./util";
+import { timingSafeEqual, cleanName, NAME_MAX } from "./util";
 import { authStrength, strengthClaims } from "./strength";
 import { exportMandates, mandates, mandatesEnabled, stopMandatesOf } from "./mandates/plugin";
 import { mandateExtension } from "./mandates/device-grant";
@@ -74,6 +74,8 @@ export const UNUSED_PATHS = [
   "/email-otp/request-email-change",
   "/email-otp/change-email",
 ];
+/** Where a person's own profile fields arrive: the account page, and a first sign-in with an email code. */
+const PROFILE_PATHS = new Set(["/update-user", "/sign-in/email-otp"]);
 /** Codes stem sends: sign-in, and confirming an address. Password-reset codes have nothing to reset. */
 const OTP_TYPES = new Set(["sign-in", "email-verification"]);
 
@@ -167,6 +169,18 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path.startsWith("/organization/") && !USER_ORG_PATHS.has(ctx.path)) throw new APIError("NOT_FOUND");
         if (ctx.path === "/email-otp/send-verification-otp" && !OTP_TYPES.has(String(ctx.body?.type))) throw new APIError("BAD_REQUEST", { code: "INVALID_OTP_TYPE", message: "Invalid code type." });
+        // What a person can set about themselves is a display name: printable and at most NAME_MAX characters, here
+        // and when a first sign-in brings one. stem has no profile pictures, so none is taken.
+        if (PROFILE_PATHS.has(ctx.path)) {
+          const body = ctx.body as { name?: unknown; image?: unknown } | undefined;
+          if (body && body.image !== undefined && body.image !== null) throw new APIError("BAD_REQUEST", { code: "INVALID_PROFILE", message: "Profile pictures aren't available here." });
+          if (body && body.name !== undefined) {
+            const name = cleanName(body.name);
+            if (name === null || (ctx.path === "/update-user" && !name)) throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: `Use a name of 1 to ${NAME_MAX} characters, without line breaks or control characters.` });
+            return { context: { body: { ...body, name } } };
+          }
+          return;
+        }
         // Password managers show a passkey under its WebAuthn user.name. Make that the email address, so
         // the passkey reads "you@example.com" there. The `name` the client sends stays the passkey's label
         // on the account page (verify-registration stores the body's name, not this one).

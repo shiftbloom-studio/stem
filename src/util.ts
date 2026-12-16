@@ -15,6 +15,24 @@ export function safeNext(raw: string | null | undefined, fallback = "/account"):
   return raw;
 }
 
+/** The longest display name stem keeps. The account page cuts to the same length before it sends. */
+export const NAME_MAX = 80;
+// Control characters, line and paragraph separators, and the characters that reorder text (bidirectional overrides and
+// isolates). None of them belongs in a name that is printed in pages and emails.
+const NOT_IN_A_NAME = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+
+/**
+ * A display name as stem stores it: trimmed, at most NAME_MAX characters, and printable. Returns null for anything
+ * else, so callers answer with one message.
+ */
+export function cleanName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim();
+  // Counted in characters, not UTF-16 units. A character takes at most two units, which bounds the work first.
+  if (name.length > NAME_MAX * 2 || [...name].length > NAME_MAX || NOT_IN_A_NAME.test(name)) return null;
+  return name;
+}
+
 /**
  * The step-up sign-in (prompt=login, see wantsStepUp in src/strength.ts) for a person whose session is too old to add a
  * passkey. It comes back to the Security page of the account. `why` only picks the wording of that page.
