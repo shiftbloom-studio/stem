@@ -191,6 +191,20 @@ const res = await env.IDENTITY.fetch(new Request("https://stem.example.com/api/a
 
 A failed call throws an error whose message starts with the HTTP API's error code, for example `not_found` or `invalid_role: …`.
 
+**Feature flags.** `flags()` returns the app's flags as an operator set them on `/operator/flags`: an object from flag name to `true` or `false`, for example `{ "new-editor": false }`. A flag is one value for the whole app, not per person or team. It needs no client and no token.
+
+```ts
+let flags: Record<string, boolean> = {};
+try {
+  flags = await env.IDENTITY.flags();
+} catch {
+  // stem didn't answer: keep the last values, or your defaults
+}
+const newEditor = flags["new-editor"] ?? true; // a flag stem doesn't list has your default
+```
+
+Decide in the app what a flag means when stem doesn't list it or doesn't answer, and cache the answer for a minute or so instead of asking on every request. A flag read should never be the reason a request fails.
+
 A plain service binding without `entrypoint` keeps working exactly as before.
 
 ## 6. Mandates for agents

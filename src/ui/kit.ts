@@ -84,6 +84,8 @@ a.stat:hover{background:var(--blush)}
 .data .act>*{margin-left:var(--s2)}
 .data tr.off{color:var(--ink60)}
 .data .meta{display:block;font:400 12.5px/1.4 var(--mono);color:var(--ink60);word-break:break-all}
+.data .desc{display:block;font:400 13.5px/1.45 var(--sans);color:var(--ink60);overflow-wrap:anywhere}
+.data .act form.inline{display:inline-flex;vertical-align:middle}
 .data a.sort{display:inline-flex;align-items:center;gap:6px;color:inherit;min-height:44px;margin-block:-14px;background-image:none}
 .data a.sort:hover{color:var(--ink)}
 .data th[aria-sort] a.sort{color:var(--ink)}

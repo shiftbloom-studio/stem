@@ -1,4 +1,4 @@
-// The operator dashboard's pages: Overview, Apps & clients, Organizations, People. Runs the real Worker on in-memory
+// The operator dashboard's pages: Overview, Apps & clients, Organizations, People, Flags. Runs the real Worker on in-memory
 // SQLite with a software passkey for the operator. One shared deployment per file (Better Auth seeds token
 // resources once per process), so each test uses its own names and addresses.
 import { describe, it, expect, beforeAll } from "vitest";
@@ -51,7 +51,8 @@ describe("every page", () => {
     const team = await post("/operator/orgs", { app: "render", name: "Render team", slug: "render-team", owner_email: "render.person@example.com" });
     expect(team.status).toBe(303);
     const orgId = team.headers.get("location")!.split("/").pop()!;
-    const paths = ["/operator", "/operator/apps", `/operator/apps/${c.id}`, `/operator/apps/${c.id}/disable`, `/operator/apps/${c.id}/rotate`, "/operator/orgs", `/operator/orgs/${orgId}`, "/operator/people", `/operator/people/${t.user.id}`, `/operator/people/${t.user.id}/delete`, `/operator/people/${t.user.id}/sessions/end-all`];
+    expect((await post("/operator/flags", { app: "render", key: "render-flag", description: "For the render test", enabled: "1" })).status).toBe(303);
+    const paths = ["/operator/flags", "/operator/flags/render/render-flag/off", "/operator/flags/render/render-flag/remove", "/operator", "/operator/apps", `/operator/apps/${c.id}`, `/operator/apps/${c.id}/disable`, `/operator/apps/${c.id}/rotate`, "/operator/orgs", `/operator/orgs/${orgId}`, "/operator/people", `/operator/people/${t.user.id}`, `/operator/people/${t.user.id}/delete`, `/operator/people/${t.user.id}/sessions/end-all`];
     for (const p of paths) {
       const { r, html } = await get(p);
       expect(r.status, p).toBe(200);
@@ -71,7 +72,7 @@ describe("every page", () => {
   });
 
   it("answers 404 for unknown ids and tolerates odd query strings", async () => {
-    for (const p of ["/operator/apps/nope", "/operator/orgs/nope", "/operator/people/nope", "/operator/people/nope/delete"]) expect((await get(p)).r.status, p).toBe(404);
+    for (const p of ["/operator/flags/nope/nope/off", "/operator/flags/nope/nope/remove", "/operator/flags/Bad%20App/x/off", "/operator/apps/nope", "/operator/orgs/nope", "/operator/people/nope", "/operator/people/nope/delete"]) expect((await get(p)).r.status, p).toBe(404);
     expect((await get("/operator/orgs?sort=drop%20table&dir=sideways&page=-4&app=%27")).r.status).toBe(200);
     expect((await get("/operator/people?after=garbage")).r.status).toBe(200);
   });

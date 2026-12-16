@@ -11,8 +11,10 @@
 //   from the `x-stem-client-ip` header, or, for calls without an end user, a stable per-app address.
 // - Typed directory methods. The same directory API as /api/v1, scoped to `props.app`, as plain RPC
 //   calls without a client-credentials token.
+// - flags(): the app's feature flags, as an operator set them on /operator/flags.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Env } from "./env";
+import { flagsOf } from "./flags";
 
 /** Who is calling through the gateway. Only ever set by the entrypoint, on a copy of env. */
 export type Gateway = { app: string; rpc: boolean };
@@ -168,6 +170,12 @@ export function createGateway(handle: Handler) {
 
     async cancelInvitation(orgId: string, invitationId: string): Promise<void> {
       await this.call("DELETE", `/orgs/${this.id(orgId)}/invitations/${this.id(invitationId)}`);
+    }
+
+    /** The app's feature flags as key -> on/off (src/flags.ts). A flag that isn't listed has no value here:
+     * the app uses its own default for it, and for every flag when this call fails. */
+    async flags(): Promise<Record<string, boolean>> {
+      return flagsOf(this.env, this.app());
     }
 
     /** A user's public profile, only for members of the app's organizations, or null. */
