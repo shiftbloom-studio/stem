@@ -56,7 +56,7 @@ describe("legal", () => {
     expect(parseLegal('{"name":"x"}')).toBeNull();
     expect(parseLegal("not json")).toBeNull();
   });
-  it("robots.txt blocks training bots", () => expect(robotsTxt()).toMatch(/User-agent: CCBot\nUser-agent: [\s\S]*Disallow: \//));
+  it("robots.txt names no AI crawler", () => expect(robotsTxt()).not.toMatch(/GPTBot|CCBot|ClaudeBot/));
 });
 
 describe("schema", () => {

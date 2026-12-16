@@ -26,22 +26,17 @@ export function stepUpReason(query: URLSearchParams): "add-passkey" | null {
   return query.get("why") === "add-passkey" ? "add-passkey" : null;
 }
 
-const AI_TRAINING_BOTS = ["GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Google-Extended", "Applebot-Extended", "Bytespider", "Amazonbot", "meta-externalagent", "cohere-ai", "MistralAI-Training", "Diffbot"];
-
-/** Only the start page is for search engines. AI training is not allowed anywhere. */
+/** Only the start page and the legal pages are for crawlers, AI crawlers included. */
 export const robotsTxt = () =>
   [
-    "# Search engines may list the start page. Training AI models on this site is not allowed.",
+    "# Search engines and AI crawlers may read the start page and the legal pages.",
     "User-agent: *",
-    "Content-Signal: search=yes, ai-input=no, ai-train=no",
+    "Content-Signal: search=yes, ai-input=yes, ai-train=yes",
     "Allow: /$",
     "Allow: /privacy",
     "Allow: /datenschutz",
     "Allow: /imprint",
     "Allow: /impressum",
-    "Disallow: /",
-    "",
-    ...AI_TRAINING_BOTS.map((b) => `User-agent: ${b}`),
     "Disallow: /",
     "",
   ].join("\n");
