@@ -136,7 +136,8 @@ export const accountTools = (exportExtra?: ExportExtra) =>
       }),
       // Better Auth's /list-sessions wants a session younger than freshAge (15 minutes), so the account
       // page showed nothing for anyone signed in longer. Seeing your own sessions isn't sensitive;
-      // ending one (/revoke-session) only needs a valid session too.
+      // ending one (/stem/sessions/end) only needs a valid session too. Sessions are named by their id here:
+      // a session's token stays on the server and in that browser's cookie.
       listOwnSessions: createAuthEndpoint("/stem/sessions", { method: "GET", use: [sessionMiddleware] }, async (ctx) => {
         ctx.setHeader("cache-control", "no-store");
         const now = Date.now();
@@ -144,8 +145,20 @@ export const accountTools = (exportExtra?: ExportExtra) =>
         return ctx.json(
           rows
             .filter((s) => new Date(s.expiresAt).getTime() > now)
-            .map((s) => ({ id: s.id, token: s.token, userAgent: s.userAgent || null, ipAddress: s.ipAddress || null, createdAt: s.createdAt, updatedAt: s.updatedAt, expiresAt: s.expiresAt })),
+            .map((s) => ({ id: s.id, userAgent: s.userAgent || null, ipAddress: s.ipAddress || null, createdAt: s.createdAt, updatedAt: s.updatedAt, expiresAt: s.expiresAt })),
         );
+      }),
+      /** Ends one of the person's other sessions, by id. This browser's own session ends with "Sign out". */
+      endOwnSession: createAuthEndpoint("/stem/sessions/end", { method: "POST", use: [sessionMiddleware] }, async (ctx) => {
+        const id = (ctx.body as { id?: unknown } | undefined)?.id;
+        if (typeof id !== "string" || !id || id.length > 200) throw new APIError("BAD_REQUEST", { message: "id must be a session id" });
+        if (id === ctx.context.session.session.id) throw new APIError("BAD_REQUEST", { code: "CURRENT_SESSION", message: "This is the session you are using. Use Sign out to end it." });
+        const rows = await ctx.context.internalAdapter.listSessions(ctx.context.session.user.id, { onlyActiveSessions: true });
+        const found = rows.find((s) => s.id === id);
+        // Someone else's session and an unknown id get the same answer.
+        if (!found) throw new APIError("NOT_FOUND", { message: "No such session." });
+        await ctx.context.internalAdapter.deleteSession(found.token);
+        return ctx.json({ ended: true });
       }),
       listOwnTeams: createAuthEndpoint("/stem/teams", { method: "GET", use: [sessionMiddleware] }, async (ctx) => {
         ctx.setHeader("cache-control", "no-store");

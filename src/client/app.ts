@@ -569,7 +569,7 @@ function account() {
       done("Passkey removed.");
     },
     "end-session": async (el) => {
-      const r = await client.revokeSession({ token: el.dataset.token || "" });
+      const r = await client.$fetch("/stem/sessions/end", { method: "POST", body: { id: el.dataset.id || "" } });
       if (r.error) fail(explain(r.error as ApiError)); else done("Signed out of that device.");
     },
     "make-primary": async (el) => {

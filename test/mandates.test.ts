@@ -378,6 +378,28 @@ describe("mandates: the whole flow", () => {
     expect(bad.status).toBe(403);
   });
 
+  it("answers input of the wrong shape with invalid_request, over HTTP and over the binding", async () => {
+    // The tests above used this connection's allowance for new requests; this one is about something else.
+    (env.DB as unknown as DatabaseSync).exec(`delete from rateLimit`);
+    const root = await approvedMandate(env, b, pk);
+    const url = `${DROP}/api/list`;
+    const h = await headers(root, "GET", url);
+    const good = { chain: parseAuthorization(h.authorization)!, pop: h["mandate-pop"], method: "GET", url, action: "list", path: "screens/" };
+    for (const bad of [{ ...good, url: "not a url" }, { ...good, url: "/api/list" }, { ...good, path: 7 }, { ...good, path: { a: 1 } }, { ...good, chain: [1, 2] }, { ...good, chain: "x" }, "text", null, []]) {
+      const res = await agentPost(env, "/api/mandates/authorize", bad);
+      expect(res.status, JSON.stringify(bad).slice(0, 80)).toBe(400);
+      expect(await res.json()).toMatchObject({ allowed: false, reason: "invalid_request" });
+    }
+    const notJson = await app.fetch(new Request(new URL("/api/mandates/authorize", ORIGIN), { method: "POST", body: "{", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.4" } }), env, ctx as never);
+    expect(notJson.status).toBe(400);
+    // The binding answers the same way instead of throwing.
+    expect(await gw.authorize({ ...good, url: "not a url" })).toMatchObject({ allowed: false, reason: "invalid_request" });
+    expect(await gw.authorize({ ...good, path: 7 as never })).toMatchObject({ allowed: false, reason: "invalid_request" });
+    // A path of null is a call without a path, as when it is left out. The same proof still works afterwards: nothing above used it.
+    expect(await gw.authorize({ ...good, path: null as never })).toMatchObject({ allowed: false, reason: "outside_mandate" });
+    expect(await gw.authorize(good)).toMatchObject({ allowed: true, mandate: root.id });
+  });
+
   it("asks people without a passkey to add one first, and lets them say no", async () => {
     const env2 = makeEnv();
     const c = new Browser(env2);
@@ -412,6 +434,59 @@ describe("mandates: the whole flow", () => {
     const r = await agentPost(sealed, "/api/auth/mandates/request", { request: await requestJwt(agent, { authorization_details: ROOT_RIGHTS, purpose: "x" }) });
     expect(r.status).toBe(400);
     expect(((await r.json()) as { code: string }).code).toBe("SEALED_APP");
+  });
+});
+
+// Its own stem, so these requests don't draw on the first describe's per-connection allowance.
+describe("mandates: what stem takes from an app and from an agent", () => {
+  const env = makeEnv();
+
+  it("reads at most 128 KB of a request to authorize", async () => {
+    const post = (body: string, headers: Record<string, string> = {}) => app.fetch(new Request(new URL("/api/mandates/authorize", ORIGIN), { method: "POST", body, headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.4", ...headers } }), env, ctx as never);
+    const big = JSON.stringify({ chain: ["x".repeat(200_000)], pop: "y", method: "GET", url: `${DROP}/api/list`, action: "list" });
+    const res = await post(big);
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ allowed: false, reason: "invalid_request" });
+    // Without a declared length the body is counted while it is read.
+    const stream = new ReadableStream<Uint8Array>({ start(c) { for (let i = 0; i < 20; i++) c.enqueue(new TextEncoder().encode("x".repeat(10_000))); c.close(); } });
+    const chunked = await app.fetch(new Request(new URL("/api/mandates/authorize", ORIGIN), { method: "POST", body: stream, headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.4" }, duplex: "half" } as RequestInit), env, ctx as never);
+    expect(chunked.status).toBe(413);
+    // Just under the limit is read and answered on its merits.
+    const under = await post(JSON.stringify({ chain: ["x".repeat(100_000)], pop: "y", method: "GET", url: `${DROP}/api/list`, action: "list" }));
+    expect(under.status).toBe(403);
+  });
+
+  it("keeps only the public members of the agent's key, and takes Ed25519 and P-256 keys", async () => {
+    const agent = await newKey();
+    const request = await new SignJWT({ authorization_details: ROOT_RIGHTS, purpose: "x" })
+      .setProtectedHeader({ alg: "EdDSA", typ: "mandate-request+jwt", jwk: { ...agent.pub, kid: "mine", use: "sig", note: "n".repeat(2000) } as never })
+      .setIssuedAt()
+      .sign(await importJWK(agent.priv, "EdDSA"));
+    const r = await agentPost(env, "/api/auth/mandates/request", { request });
+    expect(r.status).toBe(200);
+    const { request_id } = (await r.json()) as { request_id: string };
+    const row = (env.DB as unknown as DatabaseSync).prepare(`select agentJwk from mandateRequest where id = ?`).get(request_id) as { agentJwk: string };
+    expect(JSON.parse(row.agentJwk)).toEqual({ kty: "OKP", crv: "Ed25519", x: agent.pub.x });
+
+    const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
+    const ec = await exportJWK(publicKey);
+    const p256 = await new SignJWT({ authorization_details: ROOT_RIGHTS, purpose: "x" }).setProtectedHeader({ alg: "ES256", typ: "mandate-request+jwt", jwk: { ...ec, kid: "mine" } as never }).setIssuedAt().sign(privateKey);
+    const r2 = await agentPost(env, "/api/auth/mandates/request", { request: p256 });
+    expect(r2.status).toBe(200);
+    const row2 = (env.DB as unknown as DatabaseSync).prepare(`select agentJwk from mandateRequest where id = ?`).get(((await r2.json()) as { request_id: string }).request_id) as { agentJwk: string };
+    expect(JSON.parse(row2.agentJwk)).toEqual({ kty: "EC", crv: "P-256", x: ec.x, y: ec.y });
+  });
+
+  it("keeps a stop that arrives before the object is opened", async () => {
+    const stub = (env.MANDATE as unknown as { get(n: string): { open(exp: number, b: object): Promise<boolean>; revoke(): Promise<boolean>; status(): Promise<{ status: string }>; use(i: never): Promise<{ outcome: string }> } }).get("stopped-early");
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    expect(await stub.revoke()).toBe(false);
+    expect(await stub.open(exp, {})).toBe(false);
+    expect((await stub.status()).status).toBe("revoked");
+    expect((await stub.use({ holder: "a", depth: 0, action: "list", bytes: 0, popJti: "j", popIat: Math.floor(Date.now() / 1000), location: DROP } as never)).outcome).toBe("revoked");
+    // An object nobody stopped or opened is still unknown.
+    const other = (env.MANDATE as unknown as { get(n: string): { status(): Promise<{ status: string }> } }).get("never-seen");
+    expect((await other.status()).status).toBe("unknown");
   });
 });
 

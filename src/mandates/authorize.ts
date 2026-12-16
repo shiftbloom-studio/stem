@@ -50,8 +50,15 @@ async function ownJwks(env: Env): Promise<JSONWebKeySet> {
 
 export async function authorize(env: Env, i: AuthorizeInput): Promise<AuthorizeResult> {
   if (!env.MANDATE) return { allowed: false, reason: "disabled", message: "Mandates are not enabled on this stem." };
+  const invalid = (message: string): AuthorizeResult => ({ allowed: false, reason: "invalid_request", message });
   if (!i || !Array.isArray(i.chain) || typeof i.pop !== "string" || typeof i.method !== "string" || typeof i.url !== "string" || typeof i.action !== "string")
-    return { allowed: false, reason: "invalid_request", message: "chain, pop, method, url and action are required" };
+    return invalid("chain, pop, method, url and action are required");
+  // The input comes from another service, over HTTP as JSON too: every part gets its shape checked before it is used.
+  if (!i.chain.every((t) => typeof t === "string")) return invalid("chain is a list of tokens");
+  if (i.path !== undefined && i.path !== null && typeof i.path !== "string") return invalid("path is text when it is given");
+  const path = typeof i.path === "string" ? i.path : undefined;
+  let location: string;
+  try { location = new URL(i.url).origin; } catch { return invalid("url is the full URL of the request"); }
   const bytes = typeof i.bytes === "number" && Number.isFinite(i.bytes) && i.bytes >= 0 ? Math.ceil(i.bytes) : 0;
   let v;
   try {
@@ -60,9 +67,8 @@ export async function authorize(env: Env, i: AuthorizeInput): Promise<AuthorizeR
     if (e instanceof MandateError) return { allowed: false, reason: e.code, message: e.message };
     throw e;
   }
-  const location = new URL(i.url).origin;
-  if (!allows(v.rights, { location, action: i.action, path: i.path, bytes })) return { allowed: false, reason: "outside_mandate", message: MESSAGES.outside_mandate, mandate: v.mandate };
-  const live = await env.MANDATE.get(env.MANDATE.idFromName(v.mandate)).use({ holder: v.holder, depth: v.depth, action: i.action, path: i.path, bytes, popJti: v.pop.jti, popIat: v.pop.iat, location });
+  if (!allows(v.rights, { location, action: i.action, path, bytes })) return { allowed: false, reason: "outside_mandate", message: MESSAGES.outside_mandate, mandate: v.mandate };
+  const live = await env.MANDATE.get(env.MANDATE.idFromName(v.mandate)).use({ holder: v.holder, depth: v.depth, action: i.action, path, bytes, popJti: v.pop.jti, popIat: v.pop.iat, location });
   if (live.outcome !== "allowed") return { allowed: false, reason: live.outcome, message: MESSAGES[live.outcome] || live.outcome, mandate: v.mandate };
   return { allowed: true, mandate: v.mandate, sub: v.sub, purpose: v.purpose, holder: v.holder, depth: v.depth, rights: v.rights, remaining: live.remaining, exp: v.exp };
 }

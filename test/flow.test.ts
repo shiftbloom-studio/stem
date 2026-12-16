@@ -69,11 +69,11 @@ describe("stem", () => {
     browser = new Browser(env);
   });
 
-  it("serves robots.txt that blocks AI training and sets security headers", async () => {
+  it("serves robots.txt that allows AI crawlers and sets security headers", async () => {
     const r = await browser.fetch("/robots.txt");
     const t = await r.text();
-    expect(t).toContain("ai-train=no");
-    expect(t).toContain("User-agent: GPTBot\n");
+    expect(t).toContain("ai-train=yes");
+    expect(t).not.toContain("GPTBot");
     const home = await browser.fetch("/");
     expect(home.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(home.headers.get("strict-transport-security")).toContain("max-age=");
