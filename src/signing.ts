@@ -98,7 +98,6 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
   return made;
 }
 
-/** Thrown when the configured signer's key can't be ensured. Requests that could sign answer 503 instead. */
 /** The published keys, for checking a signature only: read from the table as it is, so this never creates a key.
  * A retired key still verifies for GRACE_PERIOD, as long as the JWKS lists it. */
 export async function verificationKeys(auth: { $context: Promise<unknown> }, now = Date.now()): Promise<{ keys: Record<string, unknown>[] }> {
@@ -114,6 +113,7 @@ export async function verificationKeys(auth: { $context: Promise<unknown> }, now
   return { keys };
 }
 
+/** Thrown when the configured signer's key can't be ensured. Requests that could sign answer 503 instead. */
 export class SigningUnavailable extends Error {}
 
 const ENSURE_TTL = 60_000;

@@ -97,7 +97,7 @@ export function operatorRoutes() {
     const made = await admin(c).createClient({ app: values.app!, name: values.name!, redirect_uris: redirect.uris, post_logout_redirect_uris: logout.uris, resources: values.resources, uri: values.uri || undefined, skip_consent: values.skip_consent });
     if (!made.ok) {
       if (made.error === "client_changes_off") return back(c, "/operator/apps", "err", offNote);
-      const field = made.error === "invalid_app" ? "app" : made.error === "invalid_resources" ? "resources" : made.error === "invalid_post_logout_redirect_uris" ? "post_logout_redirect_uris" : "redirect_uris";
+      const field = made.error === "invalid_app" ? "app" : made.error === "invalid_uri" ? "uri" : made.error === "name_taken" ? "name" : made.error === "invalid_resources" ? "resources" : made.error === "invalid_post_logout_redirect_uris" ? "post_logout_redirect_uris" : "redirect_uris";
       return appsView(c, { values, errors: [{ field, message: made.detail || "That didn't work." }], status: 422, flash: false });
     }
     // The secret exists now and can't be shown again. Nothing after this point may stop it reaching the page.
@@ -373,9 +373,10 @@ export function operatorRoutes() {
     const counts = await admin(c).deletionCounts(p.user.id);
     if (!counts) return c.notFound();
     if (errors.length) return c.html(deletePage(await base(c, false), p, counts, { errors }), 422);
-    const r = await admin(c).deletePerson(p.user.id);
+    const r = await admin(c).deletePerson(p.user.id, str(f.confirm1, 254));
     if (!r.ok) {
       if (r.error === "not_found") return c.notFound();
+      if (r.error === "confirmation_mismatch") return c.html(deletePage(await base(c, false), p, counts, { errors: [{ field: "confirm1", message: "That isn't their email address." }] }), 422);
       if (r.error === "own_account") return back(c, to, "err", "You can't delete your own account here. Use the account page.");
       const did = [r.done.mandates ? plural(r.done.mandates, "agent") + " stopped" : "", r.done.apps ? `access of ${plural(r.done.apps, "app")} revoked` : ""].filter(Boolean);
       return back(c, to, "err", `The account is still there. ${did.length ? `Already done: ${did.join(", ")}. ` : ""}Nothing is lost by trying again.`);

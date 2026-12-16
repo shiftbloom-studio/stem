@@ -12,7 +12,7 @@ const other = (env as unknown as { ADMIN_OTHER: Admin }).ADMIN_OTHER;
 describe("AdminGateway over a service binding", () => {
   it("runs nothing without an operator's token", async () => {
     expect(await admin.run("", "overview", [])).toEqual({ granted: false, reason: "sign_in_required" });
-    expect(await admin.run("not-a-token", "deletePerson", ["u1"])).toEqual({ granted: false, reason: "sign_in_required" });
+    expect(await admin.run("not-a-token", "deletePerson", ["u1", "someone@example.com"])).toEqual({ granted: false, reason: "sign_in_required" });
   });
 
   it("refuses a binding that names another app", async () => {
