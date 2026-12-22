@@ -8,14 +8,14 @@ import { emailKey } from "./limits";
 
 type Db = {
   findOne<T>(q: { model: string; where: { field: string; value: unknown; operator?: "in" | "lt" | "gt" }[] }): Promise<T | null>;
-  findMany<T>(q: { model: string; where?: { field: string; value: unknown; operator?: "in" | "lt" | "gt" }[]; limit?: number }): Promise<T[]>;
+  findMany<T>(q: { model: string; where?: { field: string; value: unknown; operator?: "in" | "lt" | "gt" }[]; limit?: number; offset?: number; sortBy?: { field: string; direction: "asc" | "desc" } }): Promise<T[]>;
   updateMany(q: { model: string; where: { field: string; value: unknown }[]; update: Record<string, unknown> }): Promise<unknown>;
   update<T>(q: { model: string; where: { field: string; value: unknown }[]; update: Record<string, unknown> }): Promise<T | null>;
   deleteMany(q: { model: string; where: { field: string; value: unknown }[] }): Promise<unknown>;
 };
 
 type Client = { clientId: string; name?: string | null; uri?: string | null };
-type Refresh = { clientId: string; scopes: string[] | string; createdAt: Date; expiresAt: Date; revoked?: Date | null };
+type Refresh = { clientId: string; scopes: string[] | string; createdAt: Date; expiresAt: Date };
 type Consent = { clientId: string; scopes: string[] | string; createdAt: Date; updatedAt: Date };
 
 const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : null);
@@ -30,13 +30,30 @@ async function clients(db: Db, ids: string[]): Promise<Map<string, Client>> {
   return out;
 }
 
+/** All refresh tokens that still work. Every refresh leaves a revoked row behind for up to 30 days, so the query skips those,
+ * and it reads page by page: a token left out would hide its app from the person. */
+async function liveRefreshTokens(db: Db, userId: string, now: number): Promise<Refresh[]> {
+  const page = 500;
+  const out: Refresh[] = [];
+  for (;;) {
+    const rows = await db.findMany<Refresh>({
+      model: "oauthRefreshToken",
+      where: [{ field: "userId", value: userId }, { field: "expiresAt", operator: "gt", value: new Date(now) }, { field: "revoked", value: null }],
+      sortBy: { field: "id", direction: "asc" },
+      limit: page,
+      offset: out.length,
+    });
+    out.push(...rows);
+    if (rows.length < page) return out;
+  }
+}
+
 /** Apps that can still act for the person: a consent, or a refresh token that hasn't expired or been revoked. */
 export async function connectedApps(db: Db, userId: string, now = Date.now()) {
-  const [tokens, consents] = await Promise.all([
-    db.findMany<Refresh>({ model: "oauthRefreshToken", where: [{ field: "userId", value: userId }, { field: "expiresAt", operator: "gt", value: new Date(now) }], limit: 500 }),
+  const [live, consents] = await Promise.all([
+    liveRefreshTokens(db, userId, now),
     db.findMany<Consent>({ model: "oauthConsent", where: [{ field: "userId", value: userId }], limit: 200 }),
   ]);
-  const live = tokens.filter((t) => !t.revoked);
   const byClient = new Map<string, { scopes: Set<string>; lastUsed: number }>();
   const add = (clientId: string, scopes: string[], at: unknown) => {
     const e = byClient.get(clientId) || { scopes: new Set<string>(), lastUsed: 0 };

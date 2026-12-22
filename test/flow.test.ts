@@ -284,6 +284,26 @@ describe("stem", () => {
     expect((await new Browser(env).fetch("/api/auth/stem/export")).status).toBe(401);
   });
 
+  it("keeps an app in the list after hundreds of token refreshes", async () => {
+    const db = env.DB as unknown as DatabaseSync;
+    const ids = async () => ((await (await browser.fetch("/api/auth/stem/apps")).json()) as { client_id: string }[]).map((a) => a.client_id).sort();
+    const other = (await (await op(browser, "/clients", { app: "other", name: "Other App", redirect_uris: ["https://other.test/cb"] })).json()) as { client_id: string };
+    const row = db.prepare(`select * from "oauthRefreshToken" where "clientId" = ? and "revoked" is null`).get(client.client_id) as Record<string, string | number | null>;
+    const consents = db.prepare(`select * from "oauthConsent"`).all() as Record<string, string | number | null>[];
+    db.exec(`delete from "oauthConsent"`); // A consent would keep the app listed on its own; apps that skip consent have none.
+    // 600 rotated tokens that sort before the one still in use.
+    const cols = Object.keys(row);
+    const insert = db.prepare(`insert into "oauthRefreshToken" (${cols.map((c) => `"${c}"`).join(", ")}) values (${cols.map(() => "?").join(", ")})`);
+    for (let i = 0; i < 600; i++) insert.run(...cols.map((c) => (c === "id" || c === "token" ? `!${i}` : c === "revoked" ? row.createdAt : row[c])));
+    db.exec(`update "oauthRefreshToken" set rowid = rowid + 100000 where "id" not like '!%'`);
+    expect(await ids()).toEqual([client.client_id]);
+    // The same number of live tokens of another app doesn't push it out either.
+    db.prepare(`update "oauthRefreshToken" set "revoked" = null, "clientId" = ? where "id" like '!%'`).run(other.client_id);
+    expect(await ids()).toEqual([client.client_id, other.client_id].sort());
+    db.exec(`delete from "oauthRefreshToken" where "id" like '!%'`);
+    for (const c of consents) db.prepare(`insert into "oauthConsent" (${Object.keys(c).map((k) => `"${k}"`).join(", ")}) values (${Object.keys(c).map(() => "?").join(", ")})`).run(...Object.values(c));
+  });
+
   it("lets a person remove an app's access", async () => {
     const list = (await (await browser.fetch("/api/auth/stem/apps")).json()) as { client_id: string; name: string }[];
     expect(list).toEqual([expect.objectContaining({ client_id: client.client_id, name: "Demo App" })]);
