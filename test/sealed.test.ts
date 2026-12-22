@@ -85,6 +85,24 @@ describe("sealed apps", () => {
     }
   });
 
+  it("checks every client id a token request names", async () => {
+    const resource = `${ORIGIN}/api/auth/oauth2/userinfo`;
+    const refresh = async (query: string, authorization: string | null, extra: Record<string, string> = {}) => {
+      const { refreshToken } = await login(browser, drop, "https://drop.test/cb", "openid offline_access");
+      const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", ...(authorization ? { authorization } : {}) };
+      const r = await browser.fetch(`/api/auth/oauth2/token${query}`, { method: "POST", headers, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken!, resource, ...extra }) });
+      expect(r.status).toBe(400);
+      expect(await r.text()).toContain("invalid_target");
+    };
+    const basic = "Basic " + btoa(`${drop.client_id}:${drop.client_secret}`);
+    const inBody = { client_id: drop.client_id, client_secret: drop.client_secret };
+    await refresh(`?client_id=${shared.client_id}`, basic);
+    await refresh("?client_id=unknown", null, inBody);
+    await refresh("", basic, { client_id: shared.client_id });
+    // Basic credentials are read the way the token endpoint reads them.
+    await refresh("", `${basic.replace(/=+$/, "")}=!`);
+  });
+
   it("won't grant the email scope to a sealed app", async () => {
     await expect(login(browser, drop, "https://drop.test/cb", "openid email")).rejects.toThrow(/invalid_scope/);
   });
