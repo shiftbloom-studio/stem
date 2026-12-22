@@ -6,6 +6,7 @@
 // instead of the full user agent.
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, APIError } from "better-auth/api";
+import { decodeBasicCredentials } from "better-auth/oauth2";
 import type { Env } from "./env";
 
 /** Apps listed in SEALED_APPS, when PAIRWISE_SECRET is long enough. Empty means sealed apps are off. */
@@ -85,20 +86,19 @@ export const coarseSessions = (env: Env) =>
 /** Paths where a client can ask for a `resource` (RFC 8707). */
 const RESOURCE_PATHS = new Set(["/oauth2/authorize", "/oauth2/token"]);
 
-function clientIdOf(query: unknown, body: unknown, headers: Headers | undefined): string | null {
-  const q = query as { client_id?: unknown } | undefined;
-  const b = body as { client_id?: unknown } | undefined;
-  if (typeof q?.client_id === "string" && q.client_id) return q.client_id;
-  if (typeof b?.client_id === "string" && b.client_id) return b.client_id;
-  const basic = /^Basic\s+(\S.*)$/i.exec(headers?.get("authorization") || "");
-  if (!basic) return null;
-  try {
-    const raw = atob(basic[1].trim());
-    const i = raw.indexOf(":");
-    return i > 0 ? decodeURIComponent(raw.slice(0, i)) : null;
-  } catch {
-    return null;
+/** Every client id a request names: in the query, the body and Basic credentials. */
+function clientIdsOf(query: unknown, body: unknown, headers: Headers | undefined): string[] {
+  const ids = [query, body].flatMap((v) => (v as { client_id?: unknown } | undefined)?.client_id);
+  const authorization = headers?.get("authorization");
+  if (authorization) {
+    try {
+      // The decoder the token endpoint uses, so both read the same id.
+      ids.push(decodeBasicCredentials(authorization).clientId);
+    } catch {
+      // Not Basic credentials: the token endpoint refuses them itself.
+    }
   }
+  return [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))];
 }
 
 const hasResource = (v: unknown) => (v as { resource?: unknown } | undefined)?.resource !== undefined;
@@ -114,11 +114,11 @@ export const sealedTokens = (env: Env) =>
         {
           matcher: (ctx) => !!pairwiseSecret(env) && RESOURCE_PATHS.has(ctx.path || "") && (hasResource(ctx.query) || hasResource(ctx.body)),
           handler: createAuthMiddleware(async (ctx) => {
-            const clientId = clientIdOf(ctx.query, ctx.body, ctx.headers);
-            if (!clientId) return;
-            const client = await ctx.context.adapter.findOne<{ subjectType?: string | null }>({ model: "oauthClient", where: [{ field: "clientId", value: clientId }] });
-            if (client?.subjectType === "pairwise") {
-              throw new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "sealed apps get opaque access tokens; read the person from /oauth2/userinfo" });
+            for (const clientId of clientIdsOf(ctx.query, ctx.body, ctx.headers)) {
+              const client = await ctx.context.adapter.findOne<{ subjectType?: string | null }>({ model: "oauthClient", where: [{ field: "clientId", value: clientId }] });
+              if (client?.subjectType === "pairwise") {
+                throw new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "sealed apps get opaque access tokens; read the person from /oauth2/userinfo" });
+              }
             }
           }),
         },
