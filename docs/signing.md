@@ -47,11 +47,11 @@ Do the steps in order and wait for each one.
 7. **Back out, if needed:** `SIGNING_ALG=EdDSA,ML-DSA-65`. The same EdDSA key signs again while it has not expired. Keep the old algorithm in the list while its key can be live (up to 90 days plus the 30 day grace period).
 8. **Later:** drop `EdDSA` from the list once its last key has left the JWKS.
 
-One client can move first: set `idTokenSignedResponseAlg` to `ML-DSA-65` on its `oauthClient` row (the algorithm must be in `SIGNING_ALG`). Its ID tokens become ML-DSA-65; access tokens follow `SIGNING_ALG`. There is no operator-API field for it yet.
+One client can move first: set `idTokenSignedResponseAlg` to `ML-DSA-65` on its `oauthClient` row (the algorithm must be in `SIGNING_ALG`). Its ID tokens become ML-DSA-65; access tokens follow `SIGNING_ALG`.
 
 ### Check once on Cloudflare
 
-The flag was tested on a local workerd and under Node, not yet on Cloudflare itself. Checks, by step:
+Checks, by step:
 
 1. (step 5) `GET /.well-known/openid-configuration` returns 200 and lists both algorithms.
 2. (step 5) `GET /api/auth/jwks` returns 200 with an `AKP` key (`alg: ML-DSA-65`) next to the EdDSA key. A 503 here means the flag is not in effect: set `SIGNING_ALG` back to empty.
