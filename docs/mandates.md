@@ -179,10 +179,10 @@ The Agents area of your account (`/account/agents`) lists every mandate with wha
 
 Without either, mandates are off: the endpoints answer 404 and the account has no "Agents" area.
 
-## Limits and what to know
+## Good to know
 
 - You sign what stem's page shows you. The operating system's passkey prompt doesn't display the terms. The page runs under stem's strict content security policy and checks the hash before it asks your passkey.
-- The chain proves that a passkey registered at stem for your account signed, not who held it. A stem that enrolled a passkey of its own could sign as you. A public log of enrolments would close that and isn't built yet.
+- The chain proves that a passkey registered at stem for your account signed, not who held it. A stem that enrolled a passkey of its own could sign as you, so use a stem whose operator you trust.
 - The proof carries your passkey's public key, which is the same in every mandate. Two apps could tell that two mandates come from the same person.
 - A stolen agent key works until the mandate expires or you stop it. Keep children short-lived; every request needs a fresh proof from the holder's key.
 - Mandates live at most 30 days and allow at most 4 levels of delegation. A pending request expires after 10 minutes.
