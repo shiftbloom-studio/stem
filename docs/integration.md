@@ -147,7 +147,7 @@ The token lasts 5 minutes. Send it as `Authorization: Bearer …` to:
 | `GET /api/v1/orgs/:id/invitations?status=pending` | Invitations (`pending`, `accepted`, `rejected`, `canceled`). |
 | `POST /api/v1/orgs/:id/invitations` | Invite `{ email, role, inviter_id?, redirect_to?, expires_in_days? }` (1 to 30, default 7). Returns `{ id, organization_id, email, role, status, expires_at, created_at, inviter_id, redirect_to }`. stem sends the email. `redirect_to` must be on one of your redirect URI origins; the person lands there after accepting. A new invite replaces a pending one for the same address. |
 | `DELETE /api/v1/orgs/:id/invitations/:invId` | Withdraw an invitation. |
-| `GET /api/v1/users/:id` | `{ id, email, name, email_verified }`, only for members of your organizations. |
+| `GET /api/v1/users/:id` | `{ id, email, name, email_verified }`, only for members of your organizations. With `?stem_wide=true` also for members of a stem-wide team. Use it when your app lets those teams in. |
 
 Errors are JSON: `{ "error": "code", "detail"?: "text" }` with a fitting HTTP status.
 
@@ -187,7 +187,7 @@ const res = await env.IDENTITY.fetch(new Request("https://stem.example.com/api/a
 | `listInvitations(orgId, status = "pending")` | `GET /api/v1/orgs/:id/invitations` (returns the array) |
 | `invite(orgId, { email, role?, inviter_id?, redirect_to?, expires_in_days? })` | `POST /api/v1/orgs/:id/invitations` |
 | `cancelInvitation(orgId, invitationId)` | `DELETE /api/v1/orgs/:id/invitations/:invId` |
-| `getUser(userId)` | `GET /api/v1/users/:id`, `null` when not found |
+| `getUser(userId, { stemWide? })` | `GET /api/v1/users/:id`, `null` when not found. `stemWide: true` is `?stem_wide=true` |
 
 A failed call throws an error whose message starts with the HTTP API's error code, for example `not_found` or `invalid_role: …`.
 

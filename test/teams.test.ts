@@ -1,8 +1,9 @@
 // Teams: stem-wide teams, the primary team, and what each app sees of them.
 import { describe, it, expect, beforeAll } from "vitest";
 import { decodeJwt } from "jose";
+import { AppGateway } from "../src/index";
 import type { Env } from "../src/env";
-import { ORIGIN, OPERATOR, makeEnv, Browser, op, signIn, login, type Client } from "./support";
+import { ORIGIN, OPERATOR, makeEnv, Browser, ctx, op, signIn, login, type Client } from "./support";
 
 const API = "https://demo.test/api";
 const put = (b: Browser, path: string, body: unknown) =>
@@ -120,6 +121,20 @@ describe("teams", () => {
     expect((await browser.fetch(`/api/v1/orgs/${studio}`, { headers: auth })).status).toBe(200);
     expect((await browser.fetch(`/api/v1/orgs/${studio}`, { method: "PATCH", body: JSON.stringify({ name: "Mine now" }), headers: auth })).status).toBe(404);
     expect((await browser.fetch(`/api/v1/orgs/${studio}/members`, { headers: auth })).status).toBe(404);
+  });
+
+  it("finds someone who is only in a stem-wide team when the app asks for that, and never for a sealed app", async () => {
+    const add = async (org: string, email: string) => ((await (await put(browser, `/orgs/${org}/members`, { email, role: "member" })).json()) as { user_id: string }).user_id;
+    const crew = await add(studio, "crew@example.com");
+    const elsewhere = await add(otherTeam, "elsewhere@example.com");
+    const http = async (id: string, query = "") => (await browser.fetch(`/api/v1/users/${id}${query}`, { headers: { authorization: `Bearer ${dir}` } })).status;
+    expect([await http(crew), await http(crew, "?stem_wide=true"), await http(elsewhere, "?stem_wide=true")]).toEqual([404, 200, 404]);
+
+    const gateway = (app: string) => new AppGateway({ ...ctx, props: { app } } as never, env);
+    expect(await gateway("demo").getUser(crew)).toBeNull();
+    expect(await gateway("demo").getUser(crew, { stemWide: true })).toMatchObject({ id: crew, email: "crew@example.com" });
+    expect(await gateway("demo").getUser(elsewhere, { stemWide: true })).toBeNull();
+    await expect(gateway("leaf").getUser(crew, { stemWide: true })).rejects.toThrow(/sealed_app/);
   });
 
   it("includes the primary flag in the data export", async () => {

@@ -12,7 +12,7 @@ import { createAuth, directoryAudience, DIRECTORY_SCOPE, type Auth } from "./aut
 import { isRole, roleNames } from "./roles";
 import { inviteMail, sendMail } from "./email";
 import { timingSafeEqual } from "./util";
-import { chunks, isStemTeam } from "./claims";
+import { chunks, isStemTeam, visibleTo } from "./claims";
 import { gatewayOf } from "./gateway";
 import { setPrimaryTeam } from "./account";
 import { audit, listAudit, auditFilterError, type AuditRow } from "./operator/audit";
@@ -402,14 +402,17 @@ export function apiRoutes() {
     return c.body(null, 204);
   });
 
-  /** A user's public profile, only for members of one of the app's organizations. */
+  /** A user's public profile, only for members of one of the app's organizations. With `?stem_wide=true` members of a
+   * stem-wide team count too, like in the `orgs` claim. An app asks for that itself: one that takes this answer as
+   * "may use the app" would otherwise let more people in without noticing. */
   dir.get("/users/:id", async (c) => {
     const id = c.req.param("id");
+    const stemWide = c.req.query("stem_wide") === "true";
     const db = await adapter(c);
     const memberships = await db.findMany<Member>({ model: "member", where: [{ field: "userId", value: id }], limit: 500 });
     for (const ids of chunks(memberships.map((m) => m.organizationId), 90)) {
-      const orgs = await db.findMany<Org>({ model: "organization", where: [{ field: "id", operator: "in", value: ids }, { field: "app", value: c.get("app") }], limit: 1 });
-      if (orgs.length) {
+      const orgs = await db.findMany<Org>({ model: "organization", where: [{ field: "id", operator: "in", value: ids }], limit: ids.length });
+      if (orgs.some((o) => visibleTo(o, c.get("app"), stemWide))) {
         const user = await db.findOne<User>({ model: "user", where: [{ field: "id", value: id }] });
         if (user) return c.json(userOut(user));
         break;

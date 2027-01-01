@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here.
 
+## Unreleased
+
+### Added
+- Apps can look up a person who is only in a stem-wide team: `GET /api/v1/users/:id?stem_wide=true`, or `getUser(id, { stemWide: true })` through the gateway. Without it the lookup works as before.
+
 ## 1.2.0 - 2026-12-17
 
 ### Security
