@@ -178,9 +178,10 @@ export function createGateway(handle: Handler) {
       return appFlags(this.env, this.app());
     }
 
-    /** A user's public profile, only for members of the app's organizations, or null. */
-    getUser(userId: string): Promise<User | null> {
-      return this.orNull(this.call<User>("GET", `/users/${this.id(userId)}`));
+    /** A user's public profile, only for members of the app's organizations, or null. With `stemWide` members of a
+     * stem-wide team count too. */
+    getUser(userId: string, options: { stemWide?: boolean } = {}): Promise<User | null> {
+      return this.orNull(this.call<User>("GET", `/users/${this.id(userId)}`, undefined, { stem_wide: options?.stemWide === true ? "true" : undefined }));
     }
   };
 }
