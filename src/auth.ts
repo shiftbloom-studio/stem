@@ -25,6 +25,7 @@ import { exportResets } from "./recovery/reset";
 import { adminApp, adminAudience } from "./operator/operators";
 import { jwksOptions } from "./signing";
 import { passkeyAlgorithms, passkeyAlgs } from "./passkey-algs";
+import { nameNewPasskey, passkeyNames } from "./passkey-name";
 import { AGENT_ALGS } from "./mandates/device-grant";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
@@ -210,8 +211,8 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
           return;
         }
         // Password managers show a passkey under its WebAuthn user.name. Make that the email address, so
-        // the passkey reads "you@example.com" there. The `name` the client sends stays the passkey's label
-        // on the account page (verify-registration stores the body's name, not this one).
+        // the passkey reads "you@example.com" there. Its label on the account page is another one
+        // (src/passkey-name.ts).
         if (ctx.path === "/passkey/generate-register-options") {
           const s = await getSessionFromCtx(ctx);
           if (s?.user.email) return { context: { query: { ...(ctx.query || {}), name: s.user.email } } };
@@ -234,6 +235,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
       authStrength(),
       passkeyRule(env),
       passkeyAlgorithms(env),
+      passkeyNames(),
       mandates(env),
       coarseSessions(env),
       sealedTokens(env),
@@ -258,7 +260,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         // A passkey is the only factor, so it must prove the person (PIN or biometric), not just possession.
         authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
         // ML-DSA first, P-256 as well until PQ_PASSKEYS_ONLY is on (src/passkey-algs.ts).
-        registration: { supportedAlgorithmIDs: passkeyAlgs(env) },
+        registration: { supportedAlgorithmIDs: passkeyAlgs(env), afterVerification: nameNewPasskey },
       }),
       organization({
         ac,

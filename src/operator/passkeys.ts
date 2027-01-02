@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Passkeys are changed from a passkey sign-in. Once an account has a passkey, passkeys of that account are added and
-// removed only by someone who holds one of them; a code by email still signs in everywhere, but doesn't change them.
+// Passkeys are changed from a passkey sign-in. Once an account has a passkey, passkeys of that account are added,
+// renamed and removed only by someone who holds one of them; a code by email still signs in everywhere, but doesn't
+// change them.
 // The first passkey is the exception: an account without one adds it after the email code.
 //
 // Someone who lost every passkey asks for a reset at /recover-me. Once an operator approved it and gave them the reset
@@ -16,7 +17,7 @@ import { cancelResets, openWindow, recoveryOn } from "../recovery/reset";
 
 /** The answer's code when someone tries to change passkeys from an email-code session. The page shows the message. */
 export const PASSKEY_SIGN_IN_NEEDED = "PASSKEY_SIGN_IN_NEEDED";
-const CHANGES = new Set(["/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/delete-passkey"]);
+const CHANGES = new Set(["/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/update-passkey", "/passkey/delete-passkey"]);
 
 type Db = Parameters<typeof strengthClaims>[0];
 
@@ -24,8 +25,8 @@ type Db = Parameters<typeof strengthClaims>[0];
 export const hasPasskey = async (db: Db, userId: string): Promise<boolean> => !!(await db.findOne<{ id: string }>({ model: "passkey", where: [{ field: "userId", value: userId }] }));
 
 /**
- * Whether this session may add and remove passkeys of its account. `until` is set while an approved reset is what allows
- * it: the moment that window closes.
+ * Whether this session may add, rename and remove passkeys of its account. `until` is set while an approved reset is
+ * what allows it: the moment that window closes.
  */
 export async function passkeyAccess(env: Env, db: Db, s: { userId: string; sessionId: string }, now = Date.now()): Promise<{ allowed: boolean; until?: number }> {
   if (!recoveryOn(env)) return { allowed: true };
@@ -48,7 +49,7 @@ export const passkeyRule = (env: Env) =>
             if (!s) return;
             const access = await passkeyAccess(env, ctx.context.adapter as never, { userId: s.user.id, sessionId: s.session.id });
             if (access.allowed) return;
-            throw new APIError("FORBIDDEN", { code: PASSKEY_SIGN_IN_NEEDED, message: "Sign in with one of your passkeys to add or remove a passkey." });
+            throw new APIError("FORBIDDEN", { code: PASSKEY_SIGN_IN_NEEDED, message: "Sign in with one of your passkeys to add, rename or remove a passkey." });
           }),
         },
       ],

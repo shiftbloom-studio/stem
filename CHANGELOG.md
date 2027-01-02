@@ -17,13 +17,17 @@ All notable changes to this project are listed here.
 ### Added
 - Passkey resets at `/recover-me` for people who lost every passkey: they sign in with an email code and ask, an operator approves under `/operator` after a fresh passkey sign-in and gives them a reset code, and with it they get ten minutes, once and in one browser, to change their passkeys. Operators can take an approval back. Requests are part of the data export and are deleted 30 days after they ended.
 - Apps can look up a person who is only in a stem-wide team: `GET /api/v1/users/:id?stem_wide=true`, or `getUser(id, { stemWide: true })` through the gateway. Without it the lookup works as before.
+- Passkeys can be renamed on the Security page of the account.
+
+### Fixed
+- A new passkey is named after where it lives, not after the computer that added it: a security key used on Windows is a "Security key", no longer "Windows". Password managers and Windows Hello go by their own name.
 
 ### Changed
 - People ask by email for their account to be deleted, at the address in `LEGAL`, and an operator deletes it under `/operator`. The button on the account page is gone and `POST /api/auth/delete-user` answers 404. The privacy policy (English and German) says so.
 
 ### Upgrade notes
 - Apply the D1 migration `0011_passkey_reset` before deploying.
-- List at least two people in `OPERATORS`: nobody can approve a reset of their own account.
+- List at least two people in `OPERATORS`: nobody can approve a reset of their own account, and deleting an operator's account takes another operator. With `OPERATORS` empty, nobody can delete accounts.
 - Follow `docs/signing.md`, "Upgrading from a version that signed with EdDSA", before you deploy: apps that verify stem's tokens must accept `ML-DSA-65` first, and the build refuses a `SIGNING_ALG` with `EdDSA` in it.
 - Mandates with a classical key or passkey in them end. Write new ones.
 - Apps that take mandates need room for about 20 KB of request headers, and more with helpers (`docs/mandates.md`). Apps that copied `src/mandates/verify.ts` copy it again.

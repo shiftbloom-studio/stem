@@ -12,7 +12,7 @@ export type SessionRow = { id: string; userAgent: string | null; ipAddress: stri
 export function securityPage(b: Base, o: { passkeys: PasskeyRow[]; sessions: SessionRow[]; access: { allowed: boolean; until?: number } }) {
   const { allowed, until } = o.access;
   const keys = o.passkeys.length
-    ? `<ul class="list">${o.passkeys.map((p) => item(p.name || "Passkey", `Added ${stamp(p.createdAt)}${p.backedUp ? " · synced" : ""}`, allowed ? jsButton("remove-passkey", "Remove", { id: p.id, name: p.name || "this passkey", credential: p.credentialID }, "ob quiet sm", `Remove ${p.name || "this passkey"}`) : "")).join("")}</ul>`
+    ? `<ul class="list">${o.passkeys.map((p) => item(p.name || "Passkey", `Added ${stamp(p.createdAt)}${p.backedUp ? " · synced" : ""}`, allowed ? jsButton("rename-passkey", "Rename", { id: p.id, name: p.name || "" }, "ob quiet sm", `Rename ${p.name || "this passkey"}`) + jsButton("remove-passkey", "Remove", { id: p.id, name: p.name || "this passkey", credential: p.credentialID }, "ob quiet sm", `Remove ${p.name || "this passkey"}`) : "")).join("")}</ul>`
     : `<p class="hint">No passkeys yet. You sign in with a code by email.</p>`;
   const sess = o.sessions.length
     ? `<ul class="list">${o.sessions.map((s) => item(`${browserOf(s.userAgent)}${s.current ? " (this one)" : ""}`, `Since ${stamp(s.createdAt)}${s.ipAddress ? ` · ${esc(s.ipAddress)}` : ""}`, s.current ? "" : jsButton("end-session", "End", { id: s.id }, "ob quiet sm", `End the session on ${browserOf(s.userAgent)}`))).join("")}</ul>`
@@ -21,8 +21,8 @@ export function securityPage(b: Base, o: { passkeys: PasskeyRow[]; sessions: Ses
   const change = allowed
     ? `<div class="actions"><button class="ob" type="button" id="add-passkey" data-busy="Adding…" data-js hidden>Add a passkey</button></div>
   ${confirmNeeded}
-  ${needsScript("Adding or removing a passkey")}`
-    : `<p class="hint mt">You signed in with a code by email. Adding or removing a passkey takes one of the passkeys above.</p>
+  ${needsScript("Adding, renaming or removing a passkey")}`
+    : `<p class="hint mt">You signed in with a code by email. Adding, renaming or removing a passkey takes one of the passkeys above.</p>
   <div class="actions"><a class="ob" href="${esc(CONFIRM_TO_ADD_PASSKEY)}">Sign in with a passkey</a><a class="ob quiet" href="/recover-me">Lost them all?</a></div>`;
   const body = `${head({ eyebrow: "your account", title: "Security", sub: "How you sign in, and where you are signed in right now." })}
 ${reset}<div class="stackv">
