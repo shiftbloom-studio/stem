@@ -30,11 +30,11 @@ export function peoplePage(b: Base, o: { list: People; found?: Found; errors?: F
   const f = o.found;
   const search = `<form class="find" method="post" action="/operator/people/search" role="search" novalidate>${hidden("_csrf", b.csrf)}${field({ name: "email", label: "Email address", type: "text", value: f?.email, required: true, autocomplete: "off", inputmode: "email", error: err(errors, "email"), hint: "The whole address, or how it starts. The address stays out of the page's URL." })}<button class="ob" type="submit" data-busy="Searching…">Find</button></form>`;
   const results = f
-    ? `<section class="blk" aria-labelledby="h-res"><h2 id="h-res">${f.matches.length ? `${plural(f.matches.length, "match", "matches")}` : "No match"}</h2>${f.matches.length ? table({ caption: "Matching accounts", cols: [{ label: "Person" }, { label: "Status" }, { label: "Created" }], rows: f.matches.map((m) => personRow(m)) }) + (f.matches.length === 20 ? `<p class="small">Showing the first 20. Type more of the address to narrow it down.</p>` : "") : empty("Nobody has that address.", "Check the spelling, or type less of it. Addresses are matched from the start.")}</section>`
+    ? `<section class="blk" aria-labelledby="h-res"><h2 id="h-res">${f.matches.length ? `${plural(f.matches.length, "match", "matches")}` : "No match"}</h2>${f.matches.length ? table({ caption: "Matching accounts", cols: [{ label: "Person" }, { label: "Status" }, { label: "Created" }], rows: f.matches.map((m) => personRow(m)) }) + (f.matches.length === 20 ? `<p class="small">Showing the first 20. Type more of the address to narrow it down.</p>` : "") : empty("Nobody has that address", "Check the spelling, or type less of it. Addresses are matched from the start.")}</section>`
     : "";
   const newest = o.list.rows.length
     ? table({ caption: "Newest accounts", cols: [{ label: "Person" }, { label: "Status" }, { label: "Created" }, { label: "Teams", cls: "num" }], rows: o.list.rows.map((p) => personRow(p)) }) + pager({ newer: o.list.cursor ? "/operator/people" : null, older: o.list.next ? `/operator/people?after=${encodeURIComponent(o.list.next)}` : null })
-    : empty("No accounts yet.", "People appear here after their first sign-in, or when an app invites them to a team.");
+    : empty("No accounts yet", "People appear here after their first sign-in, or when an app invites them to a team.");
   const resets = o.resets?.length
     ? `<section class="blk" aria-labelledby="h-rst"><h2 id="h-rst">Passkey resets waiting</h2>${table({ caption: "Passkey resets waiting for a decision", cols: [{ label: "Person" }, { label: "Asked" }, { label: "Lapses" }], rows: o.resets.map((r) => row([rowHead("Person", `<a class="row-link" href="/operator/resets/${encodeURIComponent(r.id)}">${esc(r.name || r.email)}</a>${r.name ? `<span class="meta">${esc(r.email)}</span>` : ""}`), cell("Asked", when(r.createdAt)), cell("Lapses", when(r.expiresAt))])) })}</section>`
     : "";
@@ -44,7 +44,7 @@ export function peoplePage(b: Base, o: { list: People; found?: Found; errors?: F
     email: b.email,
     legal: b.legal,
     flash: b.flash,
-    body: `${head({ eyebrow: "people", title: "People", sub: `${plural(o.list.total, "account")}. Find one to see what stem holds, to help with a lost session or device, or to answer a data request.` })}
+    body: `${head({ title: "People", sub: `${plural(o.list.total, "account")}. Find one to see what stem holds, to help with a lost session or device, or to answer a data request.` })}
 ${errors.length ? errorSummary(errors) : ""}${resets ? `${resets}<div class="blk">${search}</div>` : search}${results}
 <section class="blk" aria-labelledby="h-new"><h2 id="h-new">${o.list.cursor ? "Older accounts" : "Newest accounts"}</h2>${newest}</section>`,
   });
@@ -88,7 +88,7 @@ export function personPage(b: Base, o: { p: Person; currentSession: string; oper
     legal: b.legal,
     flash: b.flash,
     body: `${crumbs([{ href: "/operator/people", label: "People" }, { label: name }])}
-${head({ eyebrow: "person", title: name, meta: `${stateOf(u.emailVerified)}<span class="small">${esc(u.email)} · ID ${idCode(u.id, 12)} · since ${day(u.createdAt)}${u.name ? "" : " · no name set"}</span>` })}
+${head({ title: name, meta: `${stateOf(u.emailVerified)}<span class="small">${esc(u.email)} · ID ${idCode(u.id, 12)} · since ${day(u.createdAt)}${u.name ? "" : " · no name set"}</span>` })}
 <div class="grid2 blk"><div class="stackv"><section class="card" aria-labelledby="h-ses"><h2 id="h-ses">Sessions (${p.sessions.length})</h2>${sessions}</section><section class="card" aria-labelledby="h-app"><h2 id="h-app">Apps with access</h2>${apps}</section>${data}</div>
 <div class="stackv"><section class="card" aria-labelledby="h-team"><h2 id="h-team">Teams (${p.teams.length})</h2>${teams}${invites}</section><section class="card" aria-labelledby="h-pk"><h2 id="h-pk">Passkeys (${p.passkeys.length})</h2>${passkeys}</section>${agents}<section class="card" aria-labelledby="h-q"><h2 id="h-q">Passes today</h2>${p.quota ? `<p>${count(p.quota.used)} used of ${count(p.quota.granted)} granted.</p>` : `<p class="small">None issued today.</p>`}</section><section class="card" aria-labelledby="h-op"><h2 id="h-op">Done from here</h2>${feed}</section></div></div>`,
   });

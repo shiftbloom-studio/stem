@@ -56,7 +56,7 @@ export function orgsPage(b: Base, o: { list: List; query: OrgQuery; knownApps: s
     email: b.email,
     legal: b.legal,
     flash: b.flash,
-    body: `${head({ eyebrow: "organizations", title: "Organizations", sub: list.all ? `${plural(list.all, "team")}. Apps manage names and logos through the directory API; here you fix memberships and invitations.` : "Teams group the people of one app.", acts: list.all ? `<a class="ob" href="#new-team">New team</a>` : "" })}
+    body: `${head({ title: "Organizations", sub: list.all ? `${plural(list.all, "team")}. Apps manage names and logos through the directory API; here you fix memberships and invitations.` : "Teams group the people of one app.", acts: list.all ? `<a class="ob" href="#new-team">New team</a>` : "" })}
 ${errors.length ? errorSummary(errors) : ""}${filters}${body}
 <section class="blk card" id="new-team" aria-labelledby="h-new"><h2 id="h-new">Create a team</h2>${form}</section>`,
   });
@@ -106,7 +106,7 @@ export function orgPage(b: Base, o: { d: Detail; roles: string[]; inviteRoles: s
   );
   const memberTable = d.members.length
     ? table({ caption: "Members", cols: [{ label: "Person" }, { label: "Role" }, { label: "Joined" }, { label: "Actions", hidden: true }], rows: members })
-    : empty("No members yet.", "Add the first person below. Give them the owner role so the team can run itself.");
+    : empty("No members yet", "Add the first person below. Give them the owner role so the team can run itself.");
 
   const pending = d.pending.length
     ? `<ul class="list">${d.pending.map((i) => `<li><span class="main"><strong>${esc(i.email)}</strong><span class="meta">${esc(i.role || "member")} · expires ${when(i.expiresAt)} · by ${esc(i.inviter || "someone who left")}</span></span><form class="inline" method="post" action="/operator/orgs/${oid}/invitations/${encodeURIComponent(i.id)}/cancel">${hidden("_csrf", b.csrf)}<button class="ob quiet sm" type="submit" data-busy="Cancelling…" aria-label="Cancel the invitation for ${esc(i.email)}">Cancel invitation</button></form></li>`).join("")}</ul>`
@@ -133,7 +133,7 @@ export function orgPage(b: Base, o: { d: Detail; roles: string[]; inviteRoles: s
     legal: b.legal,
     flash: b.flash,
     body: `${crumbs([{ href: "/operator/orgs", label: "Organizations" }, { label: d.org.name }])}
-${head({ eyebrow: d.org.app ? `team of ${d.org.app}` : "stem-wide team", title: d.org.name, sub: `${plural(d.members.length, "member")}. Renaming, the logo and deletion belong to the app, through the directory API.` })}
+${head({ kind: d.org.app ? `Team of ${d.org.app}` : "Stem-wide team", title: d.org.name, sub: `${plural(d.members.length, "member")}. Renaming, the logo and deletion belong to the app, through the directory API.` })}
 ${errors.length ? errorSummary(errors) : ""}
 <section aria-labelledby="h-mem"><h2 id="h-mem">Members</h2>${memberTable}</section>
 <div class="grid2 blk"><section class="card" aria-labelledby="h-add"><h2 id="h-add">Add a member</h2>${addForm}</section><section class="card" aria-labelledby="h-inv"><h2 id="h-inv">Invite by email</h2>${inviteForm}</section></div>

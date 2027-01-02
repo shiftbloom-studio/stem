@@ -48,7 +48,7 @@ export function appsPage(b: Base, o: { clients: ClientRow[]; canChange: boolean;
 
   const list = o.clients.length
     ? groups.join("")
-    : `<div class="blk">${empty("No clients yet.", "A client is how an app signs people in through stem. Register the first one below.", o.canChange ? `<a class="ob" href="#new-client">Register the first client</a>` : "")}</div>`;
+    : `<div class="blk">${empty("No clients yet", "A client is how an app signs people in through stem. Register the first one below.", o.canChange ? `<a class="ob" href="#new-client">Register the first client</a>` : "")}</div>`;
   const sub = o.clients.length ? `${plural(o.clients.length, "client")} across ${plural(apps.length, "app")}. "Signed in" counts people with a live refresh token.` : "Nothing is registered, so nobody can sign in to an app yet.";
 
   return operatorPage({
@@ -57,7 +57,7 @@ export function appsPage(b: Base, o: { clients: ClientRow[]; canChange: boolean;
     email: b.email,
     legal: b.legal,
     flash: b.flash,
-    body: `${head({ eyebrow: "apps & clients", title: "Apps & clients", sub, acts: o.canChange && o.clients.length ? `<a class="ob" href="#new-client">New client</a>` : "" })}
+    body: `${head({ title: "Apps & clients", sub, acts: o.canChange && o.clients.length ? `<a class="ob" href="#new-client">New client</a>` : "" })}
 ${errors.length ? errorSummary(errors) : ""}${list}
 <section class="blk card" id="new-client" aria-labelledby="h-new"><h2 id="h-new">Register a client</h2>${o.canChange ? newClientForm(b, { values: o.values || {}, errors, resources: o.resources, sealed: o.sealed }) : disabledNote}</section>`,
   });
@@ -94,7 +94,7 @@ export function clientPage(b: Base, o: { client: ClientRow; resources: string[];
     legal: b.legal,
     flash: b.flash,
     body: `${crumbs([{ href: "/operator/apps", label: "Apps & clients" }, { label: c.name }])}
-${head({ eyebrow: `client of ${c.app || "no app"}`, title: c.name, sub: c.disabled ? "Switched off. People can't sign in through this client." : undefined, acts })}
+${head({ kind: `Client of ${c.app || "no app"}`, title: c.name, sub: c.disabled ? "Switched off. People can't sign in through this client." : undefined, acts })}
 ${errors.length ? errorSummary(errors) : ""}${secret}
 <div class="cols"><section class="card" aria-labelledby="h-det"><h2 id="h-det">Details</h2>${kv([
       ["Status", stateOf(c)],
@@ -136,7 +136,7 @@ export function secretOnlyPage(b: Base, o: { name: string; clientId: string; sec
     email: b.email,
     legal: b.legal,
     body: `${crumbs([{ href: "/operator/apps", label: "Apps & clients" }, { label: o.name }])}
-${head({ eyebrow: "client", title: o.name, sub: "stem couldn't load the rest of this page, so only the secret is shown. Copy it now." })}
+${head({ kind: "Client", title: o.name, sub: "stem couldn't load the rest of this page, so only the secret is shown. Copy it now." })}
 ${secretBlock({ secret: o.secret, title: o.kind === "created" ? "Client secret" : "New client secret", note: o.kind === "rotated" ? "The old secret no longer works. Give the app this one." : "Give it to the app now." })}
 <p class="actions"><a class="ob quiet" href="/operator/apps">Done, I've saved it</a></p>
 <p class="small">Client ID: <code class="mono">${esc(o.clientId)}</code></p>`,

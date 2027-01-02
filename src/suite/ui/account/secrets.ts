@@ -1,25 +1,30 @@
 // SPDX-License-Identifier: MIT
 // Secrets: what people shared with the person (reveal needs a passkey), and, for team admins, the form to share one.
 // The lists and the reveal run in /assets/app.js (src/suite/client/secrets.ts) because a reveal is a passkey ceremony.
-import { frame, head, type Base } from "../../../ui/account/shell";
+import { frame, head, part, type Base } from "../../../ui/account/shell";
 
 export function secretsPage(b: Base) {
-  const body = `${head({ eyebrow: "your account", title: "Secrets", sub: "API tokens and other secrets people shared with you. Revealing one needs your passkey, and the person who shared it sees when you did." })}
+  const body = `${head({ title: "Secrets", sub: "API tokens and other secrets people shared with you. Revealing one needs your passkey, and the person who shared it sees when you did." })}
 <noscript><p class="flash info" role="note"><span>Secrets are listed and revealed with a script, because a reveal needs your passkey. Switch JavaScript on for this site to see them.</span></p></noscript>
 <div class="stackv">
-<section class="card" aria-labelledby="recv-h" id="secrets">
-  <h2 id="recv-h">Shared with you</h2>
-  <ul class="list" id="secret-list" aria-live="polite"></ul>
+${part({
+  id: "recv-h",
+  section: "secrets",
+  title: "Shared with you",
+  body: `<ul class="list" id="secret-list" aria-live="polite"></ul>
   <div class="stack-sm" id="secret-shown" hidden>
     <div class="fld"><label for="secret-value"><span id="secret-shown-name">Secret</span></label><input id="secret-value" class="mono-in" readonly autocomplete="off" spellcheck="false"></div>
     <div class="actions"><button class="ob sm" type="button" id="secret-copy">Copy</button><button class="ob quiet sm" type="button" id="secret-hide">Hide</button></div>
     <p class="small">It hides again after a minute. Store it where it's needed, not in chats or email.</p>
-  </div>
-</section>
-<section class="card quiet" id="sharing" aria-labelledby="share-h" hidden>
-  <h2 id="share-h">Share a secret</h2>
-  <p class="hint">For owners and admins of a stem-wide team. The value is encrypted at once; nobody can read it here again, you included. People reveal it with their passkey.</p>
-  <details class="more" id="share-more">
+  </div>`,
+})}
+${part({
+  id: "share-h",
+  section: "sharing",
+  hidden: true,
+  title: "Share a secret",
+  hint: "For owners and admins of a stem-wide team. The value is encrypted at once; nobody can read it here again, you included. People reveal it with their passkey.",
+  body: `<details class="more" id="share-more">
     <summary>Write a secret to share</summary>
     <form class="form" id="share-form" novalidate autocomplete="off">
       <div class="fld"><label for="share-name">Name</label><input id="share-name" name="name" maxlength="80" required placeholder="Cloudflare API token"></div>
@@ -34,8 +39,8 @@ export function secretsPage(b: Base) {
   </details>
   <h3 class="mt">What you shared</h3>
   <ul class="list" id="shared-list"></ul>
-  <ol class="list" id="secret-trail" hidden aria-label="Trail of the secret you picked"></ol>
-</section>
+  <ol class="list" id="secret-trail" hidden aria-label="Trail of the secret you picked"></ol>`,
+})}
 </div>`;
   return frame({ ...b, area: "secrets", title: "Secrets", body });
 }

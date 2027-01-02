@@ -13,12 +13,12 @@ export function tooManyPage(b: Base, wait: number) {
     nav: "overview",
     email: b.email,
     legal: b.legal,
-    body: `${head({ eyebrow: "too many changes", title: "That's a lot of changes at once.", sub: `This session sent more than 60 changes in a minute, so stem paused it. Nothing was changed by this request. Try again in ${wait} ${wait === 1 ? "second" : "seconds"}.` })}<p><a class="ob" href="/operator">Back to the overview</a></p>`,
+    body: `${head({ title: "That's a lot of changes at once", sub: `This session sent more than 60 changes in a minute, so stem paused it. Nothing was changed by this request. Try again in ${wait} ${wait === 1 ? "second" : "seconds"}.` })}<p><a class="ob" href="/operator">Back to the overview</a></p>`,
   });
 }
 
 const words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
-const headline = (warns: number) => (warns === 0 ? "Running fine." : `${words[warns] || warns} ${warns === 1 ? "thing needs" : "things need"} a look.`);
+const headline = (warns: number) => (warns === 0 ? "Running fine" : `${words[warns] || warns} ${warns === 1 ? "thing needs" : "things need"} a look`);
 
 export function overviewPage(b: Base, d: Data) {
   const warns = d.signals.filter((s) => s.kind === "warn");
@@ -35,12 +35,12 @@ export function overviewPage(b: Base, d: Data) {
   const sub = `${plural(d.people, "person", "people")} in ${plural(d.orgs, "team")}, signing in through ${plural(d.clients, "client")}.`;
 
   const attention = warns.length
-    ? `<section class="blk" aria-labelledby="h-attn"><h2 id="h-attn">Needs a look</h2><ul class="health">${warns.map((s) => `<li><span class="label">${esc(s.label)}</span><span>${status("warn", s.text)}</span>${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</li>`).join("")}</ul></section>`
+    ? `<section class="ask" aria-labelledby="h-attn"><h2 id="h-attn">Needs a look</h2><ul class="health">${warns.map((s) => `<li><span class="label">${esc(s.label)}</span><span>${status("warn", s.text)}</span>${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</li>`).join("")}</ul></section>`
     : "";
 
   const feed = d.recent.length
     ? `<ol class="feed">${d.recent.map((r) => `<li>${when(r.at)}<span class="what"><strong>${esc(d.actors.get(r.actor) || r.actor)}</strong> ${esc(r.summary)}<code>${esc(r.action)}</code></span></li>`).join("")}</ol>`
-    : empty("Nothing yet.", "The first thing you do here will appear in this list.");
+    : empty("Nothing yet", "The first thing you do here will appear in this list.");
 
   const health = `<ul class="health">${rest.map((s) => `<li><span class="label">${esc(s.label)}</span><span>${status(s.kind, s.text)}</span>${s.note ? `<span class="note">${esc(s.note)}</span>` : ""}</li>`).join("")}</ul>`;
 
@@ -50,9 +50,9 @@ export function overviewPage(b: Base, d: Data) {
     email: b.email,
     legal: b.legal,
     flash: b.flash,
-    body: `${head({ eyebrow: "overview", title: headline(warns.length), sub })}
-<section aria-labelledby="h-stats"><h2 class="vh" id="h-stats">Totals</h2><div class="stats${tiles.length === 5 ? " n5" : ""}">${tiles.join("")}</div></section>
+    body: `${head({ title: headline(warns.length), sub })}
 ${attention}
+<section${attention ? ` class="blk"` : ""} aria-labelledby="h-stats"><h2 class="vh" id="h-stats">Totals</h2><div class="stats${tiles.length > 4 ? " more" : ""}${tiles.length === 5 ? " n5" : tiles.length === 4 ? " n4" : ""}">${tiles.join("")}</div></section>
 <div class="grid2 wide-first blk"><section class="card" aria-labelledby="h-act"><h2 id="h-act">Recent activity</h2>${feed}</section><section class="card" aria-labelledby="h-health"><h2 id="h-health">${warns.length ? "The rest" : "Health"}</h2>${health}</section></div>`,
   });
 }

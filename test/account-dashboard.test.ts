@@ -162,7 +162,7 @@ describe("the operator pages with the moved kit", () => {
   it("still render their shell: one h1, the operator navigation, the account link", () => {
     const html = operatorPage({ title: "Overview", nav: "apps", email: "ops@example.com", legal: false, body: `<h1>Apps</h1>` });
     expect(h1s(html)).toBe(1);
-    expect(html).toContain('<nav class="op-nav" aria-label="Operator"><p class="label">operator</p>');
+    expect(html).toContain('<span class="where">Operator</span><nav class="op-nav" aria-label="Operator">');
     expect(current(html)).toEqual(["/operator/apps"]);
     expect(html).toContain('<a href="/account">Account</a>');
     expect(html).toContain("<title>Overview · operator · stem.</title>");
@@ -313,9 +313,11 @@ describe("the agents pages", () => {
   it("list what needs you, what waits, and the agents with a state in words", () => {
     const html = agentsPage(b, { entries: [askingA, draftA, active, stopped, lapsed], apps, now: NOW });
     expect(h1s(html)).toBe(1);
-    expect(html).toMatch(/<h2 id="needs-h">Needs you<\/h2>/);
+    expect(html).toMatch(/<h2 id="needs-h">[^<]+ is asking<\/h2>/);
+    // The side bar says it too, in words for a screen reader.
+    expect(html).toContain('<span class="vh"> 1 request waiting</span>');
     expect(html).toContain('aria-label="maple, otter, quartz, nine"');
-    expect(html).toContain("answer within 9 min");
+    expect(html).toContain("Answer within 9 min");
     expect(html).toContain('href="/mandates/confirm?request=req-1"');
     expect(html).toContain("Not handed over yet");
     expect(html).toContain("ID ends in 23 h");
@@ -535,7 +537,7 @@ describe("the agents area, end to end with a stand-in server", () => {
     rows.get(ID1)!.state = "asking";
     rows.get(ID1)!.asking = asking;
     const overview = await (await call("/account")).text();
-    expect(overview).toContain("Needs you");
+    expect(overview).toContain("is asking</h2>");
     expect(overview).toContain('href="/mandates/confirm?request=req-1"');
     rows.get(ID1)!.state = "open";
     rows.get(ID1)!.asking = null;

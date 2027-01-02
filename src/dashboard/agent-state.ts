@@ -28,7 +28,7 @@ export function shown(state: State | string, until: number | null, now: number):
     case "active":
     case "assigned":
       if (until !== null && until <= now) return { glyph: "○", word: "Expired", cls: "off" };
-      if (until !== null && until - now <= ENDING_SOON_S * 1000) return { glyph: "◐", word: `Ends in ${left(until, now)}`, cls: "warn" };
+      if (until !== null && until - now <= ENDING_SOON_S * 1000) return { glyph: "◐", word: `Ends in ${left(until, now)}`, cls: "live" };
       return { glyph: "●", word: "Active", cls: "live" };
     case "expired": return { glyph: "○", word: "Expired", cls: "off" };
     case "revoked": return { glyph: "○", word: "Stopped", cls: "off" };

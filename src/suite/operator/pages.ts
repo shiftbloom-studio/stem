@@ -12,7 +12,7 @@ const ui = (env: Env) => ({ legal: !!parseLegal(env.LEGAL), turnstileSiteKey: nu
 export const notHerePage = (env: Env, title = "Not here", text = "This page doesn't exist. Maybe the link is old or has a typo.", status = "not found") => messagePage(ui(env), title, text, status);
 
 // The failure message is focused by the script when the passkey prompt ends without a sign-in.
-const stepUpCss = `#stepup-msg{margin-top:14px}#stepup-msg:focus-visible{outline:2px solid var(--root);outline-offset:2px}.stepup-other{margin-top:12px}.stepup-other a{display:inline-flex;align-items:center;min-height:44px}`;
+const stepUpCss = `#stepup-msg{margin-top:14px}#stepup-msg:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.stepup-other{margin-top:12px}.stepup-other a{display:inline-flex;align-items:center;min-height:44px}`;
 
 /**
  * Shown instead of a redirect when the sign-in isn't a recent passkey one.
@@ -41,6 +41,6 @@ export function stepUpPage(env: Env, o: { hasPasskey: boolean; next: string; use
       // The same background check as the other pages that POST: Cloudflare's clearance cookie, so the passkey call isn't challenged.
       clearance: o.hasPasskey && env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY : null,
     },
-    `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">forbidden</span><h1 style="margin-top:14px">Confirm it's you<em>.</em></h1><p class="lead">${esc(why)} Sign in again with a passkey to go on.</p><div style="margin-top:24px">${action}</div></section>`,
+    `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">forbidden</span><h1 style="margin-top:14px">Confirm it's you</h1><p class="lead">${esc(why)} Sign in again with a passkey to go on.</p><div style="margin-top:24px">${action}</div></section>`,
   );
 }
