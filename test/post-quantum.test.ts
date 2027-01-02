@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { SignJWT, decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair } from "jose";
 import { signIn, op, ORIGIN } from "./support";
-import { makeEnv, browser, SoftPasskey, db, rows } from "./operator-support";
+import { makeEnv, browser, SoftPasskey, db, rows, OPS } from "./operator-support";
 import { clientCredentials, form, jwksOf, CALLBACK } from "./signing-support";
 import { createAuth } from "../src/auth";
 import { publishSigningKeys } from "../src/signing";
@@ -96,5 +96,22 @@ describe("passkeys", () => {
     await mlDsa.signIn(b);
     // Off again: nothing was deleted, the old passkey works as before.
     await p256.signIn(browser(env));
+  });
+
+  it("keeps the last accepted passkey while others are left, on the account page too", async () => {
+    const env = makeEnv();
+    const user = await signIn(browser(env), OPS);
+    const p256 = new SoftPasskey(env, user.id), mlDsa = new SoftPasskey(env, user.id, "ML-DSA-44");
+    const idOf = (k: SoftPasskey) => rows<{ id: string }>(env, `select "id" from "passkey" where "credentialID" = ?`, k.id)[0].id;
+    const ids = { p256: idOf(p256), mlDsa: idOf(mlDsa) };
+    const b = browser({ ...env, PQ_PASSKEYS_ONLY: "true" });
+    await mlDsa.signIn(b);
+    const remove = (id: string) => b.json("/api/auth/passkey/delete-passkey", { id });
+    const refused = await remove(ids.mlDsa);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "LAST_ACCEPTED_PASSKEY" });
+    expect((await remove(ids.p256)).status).toBe(200);
+    expect((await remove(ids.mlDsa)).status).toBe(200);
+    expect(rows(env, `select 1 from "passkey"`)).toHaveLength(0);
   });
 });
