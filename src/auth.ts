@@ -14,7 +14,7 @@ import { sendMail, codeMail, inviteMail } from "./email";
 import { teamClaims, type ClaimsAdapter } from "./claims";
 import { timingSafeEqual, cleanName, NAME_MAX } from "./util";
 import { authStrength, strengthClaims } from "./strength";
-import { exportMandates, mandates, mandatesEnabled, stopMandatesOf } from "./mandates/plugin";
+import { exportMandates, mandates, mandatesEnabled } from "./mandates/plugin";
 import { mandateExtension } from "./mandates/device-grant";
 import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sealed";
 import { passkeyNotice } from "./passkey-notice";
@@ -78,11 +78,14 @@ export const OPERATOR_ADMIN_PATHS = ["/admin/oauth2/create-client", "/admin/oaut
 /** Of those, the ones audited here. create-client is audited by the operator API, which knows the app. */
 const OPERATOR_AUDITED: Record<string, string> = { "/admin/oauth2/update-client": "client.update", "/oauth2/client/rotate-secret": "client.rotate_secret" };
 
-/** Better Auth endpoints that stem has no use for: passwords, email changes and social sign-in. */
+/** Better Auth endpoints that stem has no use for: passwords, email changes, social sign-in and deleting your own account. */
 export const UNUSED_PATHS = [
   // The account page lists and ends sessions through /stem/sessions, by id (src/account.ts).
   "/list-sessions",
   "/revoke-session",
+  // People ask for it by email, and an operator deletes the account (src/operator/service.ts).
+  "/delete-user",
+  "/delete-user/callback",
   "/sign-up/email",
   "/sign-in/email",
   "/sign-in/social",
@@ -145,8 +148,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
     emailAndPassword: { enabled: false },
     emailVerification: { autoSignInAfterVerification: true },
     user: {
-      // Before the rows go (they cascade), every active mandate of the person is stopped in its object.
-      deleteUser: { enabled: true, beforeDelete: (user) => stopMandatesOf(env, user.id) },
+      deleteUser: { enabled: false },
       changeEmail: { enabled: false },
     },
     session: {

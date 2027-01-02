@@ -295,7 +295,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       return { ok: true as const, data };
     },
 
-    /** Deletes an account for good. Not the operator's own: that is done on the account page. `confirmEmail` is the
+    /** Deletes an account for good. Not the operator's own: another operator does that. `confirmEmail` is the
      * person's address as the operator typed it to confirm; without a match nothing is deleted. */
     async deletePerson(userId: string, confirmEmail: string) {
       const p = await personOf(userId);

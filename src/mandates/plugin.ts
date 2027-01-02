@@ -212,13 +212,6 @@ async function mandateKey(stored: string): Promise<JWK> {
 
 export const mandateObject = (env: Env, id: string) => env.MANDATE!.get(env.MANDATE!.idFromName(id));
 
-/** Account deletion: stop every active mandate of the person in its object before the rows cascade away. */
-export async function stopMandatesOf(env: Env, userId: string) {
-  if (!env.MANDATE) return;
-  const rows = await query<{ id: string }>(env.DB, `select "id" from "mandate" where "userId" = ?1 and "status" = 'active'`, userId);
-  for (const r of rows) await mandateObject(env, r.id).revoke();
-}
-
 /** For "Download my data": the person's mandates, written and handed over, with their terms and times. No trails
  * (those live in each mandate's object), no tokens and no key material: only the public thumbprint of the agent's key. */
 export async function exportMandates(env: Env, userId: string): Promise<Record<string, unknown>> {

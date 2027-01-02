@@ -39,12 +39,6 @@ describe("who may change passkeys", () => {
     expect(remove.status).toBe(403);
     expect(((await remove.json()) as { code?: string }).code).toBe(PASSKEY_SIGN_IN_NEEDED);
     expect(count(env, user.id)).toBe(1);
-    // Deleting the account would take its passkeys along, so it is refused the same way.
-    const gone = await b.json(DELETE_ACCOUNT, {});
-    expect(gone.status).toBe(403);
-    expect(((await gone.json()) as { code?: string; message?: string })).toMatchObject({ code: PASSKEY_SIGN_IN_NEEDED, message: "Sign in with one of your passkeys to delete this account." });
-    expect(accounts(env, OPS)).toBe(1);
-    expect(count(env, user.id)).toBe(1);
 
     // A new email code is a new session, and still not a passkey sign-in.
     later(env);
@@ -52,8 +46,6 @@ describe("who may change passkeys", () => {
     await signIn(again, OPS);
     expect((await again.fetch(OPTIONS)).status).toBe(403);
     expect((await again.json(DELETE, { id: rowId(env, key) })).status).toBe(403);
-    expect((await again.json(DELETE_ACCOUNT, {})).status).toBe(403);
-    expect(accounts(env, OPS)).toBe(1);
     expect(count(env, user.id)).toBe(1);
   });
 
@@ -69,23 +61,19 @@ describe("who may change passkeys", () => {
     expect(count(env, user.id)).toBe(1);
   });
 
-  it("lets an operator delete the account from a passkey sign-in, or while it has no passkey", async () => {
-    const env = makeEnv();
-    const b = browser(env);
-    const user = await signIn(b, OPS);
-    const key = new SoftPasskey(env, user.id);
-    await key.signIn(b);
-    expect((await b.json(DELETE_ACCOUNT, {})).status).toBe(200);
-    expect(accounts(env, OPS)).toBe(0);
-
-    const env2 = makeEnv();
-    const b2 = browser(env2);
-    await signIn(b2, OPS);
-    expect((await b2.json(DELETE_ACCOUNT, {})).status).toBe(200);
-    expect(accounts(env2, OPS)).toBe(0);
+  it("lets nobody delete their own account, whatever the sign-in", async () => {
+    for (const email of [OPS, "pat@example.test"]) {
+      const env = makeEnv();
+      const b = browser(env);
+      const user = await signIn(b, email);
+      expect((await b.json(DELETE_ACCOUNT, {})).status).toBe(404);
+      await new SoftPasskey(env, user.id).signIn(b);
+      expect((await b.json(DELETE_ACCOUNT, {})).status).toBe(404);
+      expect(accounts(env, email)).toBe(1);
+    }
   });
 
-  it("holds the same for accounts that are not operators, except that they can always delete their account", async () => {
+  it("holds the same for accounts that are not operators", async () => {
     const env = makeEnv();
     const b = browser(env);
     const user = await signIn(b, "pat@example.test");
@@ -100,10 +88,6 @@ describe("who may change passkeys", () => {
     await key.signIn(b);
     expect((await b.fetch(OPTIONS)).status).toBe(200);
     expect((await b.json(DELETE, { id: rowId(env, spare) })).status).toBe(200);
-    later(env);
-    await signIn(b, "pat@example.test");
-    expect((await b.json(DELETE_ACCOUNT, {})).status).toBe(200);
-    expect(accounts(env, "pat@example.test")).toBe(0);
   });
 
   it("applies to nobody when OPERATORS is empty", async () => {

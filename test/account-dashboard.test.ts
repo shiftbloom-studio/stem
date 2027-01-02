@@ -90,6 +90,12 @@ describe("the areas render", () => {
     expect(on).not.toContain("trails");
     expect(dataPage(base({ mandates: false, secrets: false }))).not.toContain("mandates");
   });
+  it("deleting the account is asked for by email, and there is no button for it", () => {
+    const html = dataPage(base({ contact: "help@example.test" }));
+    expect(html).toContain('href="mailto:help@example.test?subject=Delete%20my%20stem%20account"');
+    expect(html).not.toContain("delete-account");
+    expect(dataPage(base())).toContain("contact the operator from the address you sign in with");
+  });
   it("every area leaves out the blanket JavaScript notice and names what needs a script", () => {
     expect(securityPage(base(), { passkeys: [], sessions: [], access: { allowed: true } })).not.toContain("This page needs JavaScript for passkeys");
     expect(securityPage(base(), { passkeys: [], sessions: [], access: { allowed: true } })).toContain("<noscript>");

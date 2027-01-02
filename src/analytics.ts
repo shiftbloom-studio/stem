@@ -39,7 +39,6 @@ export const EVENTS: Record<string, (ctx: Ctx) => [string, Props] | null> = {
     return pk && typeof pk === "object" ? ["passkey_added", { synced: !!pk.backedUp }] : null;
   },
   "/passkey/delete-passkey": () => ["passkey_removed", {}],
-  "/delete-user": () => ["account_deleted", {}],
   "/oauth2/consent": (ctx) => ["consent_answered", { accepted: body(ctx).accept === true }],
   "/organization/accept-invitation": () => ["invitation_accepted", {}],
   // An app finished a sign-in: the code from /oauth2/authorize was exchanged. client is the app's OAuth client id,

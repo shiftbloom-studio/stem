@@ -8,7 +8,9 @@ import { createHash, createPublicKey, randomBytes, generateKeyPairSync, sign as 
 import { SignJWT, generateKeyPair, exportJWK, importJWK, decodeJwt, decodeProtectedHeader, type JWK, type JSONWebKeySet } from "jose";
 import app, { MandateGateway } from "../src/index";
 import type { Env } from "../src/env";
-import { MAX_DEPTH, coseToJwk, UnsupportedPasskey, resetMlDsaSupport, stopMandatesOf } from "../src/mandates/plugin";
+import { MAX_DEPTH, coseToJwk, UnsupportedPasskey, resetMlDsaSupport } from "../src/mandates/plugin";
+import { createAuth } from "../src/auth";
+import { deletePerson } from "../src/operator/service";
 import { cleanupMandates } from "../src/cleanup";
 import { MandateState, type Sql, trailHash } from "../src/mandates/object";
 import { verifyMandate, verifyHumanProof, canonicalize, narrower, allows, parseAuthorization, rootChallenge, MandateError, type Right } from "../src/mandates/verify";
@@ -1158,7 +1160,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     const cpk = new Passkey();
     cpk.enrol(env, u.id);
     const w = await assignedMandate(env, c, cpk);
-    await stopMandatesOf(env, u.id);
+    await deletePerson(env, createAuth(env), u.id);
     const objects = (env.MANDATE as unknown as { objects: Map<string, MandateState> }).objects;
     expect(objects.get(w.id)!.status().status).toBe("revoked");
   });

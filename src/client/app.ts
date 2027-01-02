@@ -597,14 +597,6 @@ function account() {
     if (r.error) fail(explain(r.error as ApiError)); else done("Signed out everywhere else.");
   });
   $("sign-out")?.addEventListener("click", async () => { await client.signOut(); location.assign("/"); });
-  $("delete-account")?.addEventListener("click", async () => {
-    if (!confirm("Delete your stem account for good? You'll be signed out of every app that uses stem.")) return;
-    const pks = await client.passkey.listUserPasskeys();
-    const r = await client.deleteUser({});
-    if (r.error) { fail(explain(r.error as ApiError)); return; }
-    for (const pk of (pks.data || []) as { credentialID?: string }[]) if (pk.credentialID) await forgetCredential(pk.credentialID);
-    location.assign("/");
-  });
 
   void secrets(mandateHelpers);
   agents(mandateHelpers);

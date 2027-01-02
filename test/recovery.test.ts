@@ -4,7 +4,6 @@ import { describe, it, expect } from "vitest";
 import { ORIGIN, sent, signIn, type Browser } from "./support";
 import { OPS, DAY, age, browser, db, form, freshOperator, makeEnv, raw, rows, SoftPasskey, tokenOf } from "./operator-support";
 import type { Env } from "../src/env";
-import { PASSKEY_SIGN_IN_NEEDED } from "../src/operator/passkeys";
 import { createAdmin } from "../src/operator/admin";
 import { cleanupResets, RESET_DAYS } from "../src/cleanup";
 import { CODE_TRIES, REQUESTS_PER_DAY, resetCode, WINDOW_MS } from "../src/recovery/reset";
@@ -350,22 +349,6 @@ describe("the ten minutes", () => {
     expect(await (await later.fetch("/recover-me")).text()).toContain("Ask for a reset");
     expect(await mayChange(later)).toBe(false);
     expect(audits(env)).toEqual(["request", "approve", "cancel"]);
-  });
-
-  it("doesn't let an operator's account be deleted", async () => {
-    const env = makeEnv();
-    const { b } = await locked(env, OPS);
-    await ask(b);
-    const other = await freshOperator(env, OTHER);
-    await decide(other.b, requests(env)[0].id, "approve", { confirmed: "1" });
-    const { b: again, user } = await codeSignIn(env, OPS);
-    await start(env, again);
-    expect(await mayChange(again)).toBe(true);
-    const remove = async () => { const r = await again.json("/api/auth/delete-user", {}); return [r.status, ((await r.json()) as { code: string }).code]; };
-    expect(await remove()).toEqual([403, PASSKEY_SIGN_IN_NEEDED]);
-    // Also not once every passkey is gone.
-    for (const k of rows<{ id: string }>(env, `select "id" from "passkey" where "userId" = ?`, user.id)) expect((await again.json(DELETE, { id: k.id })).status).toBe(200);
-    expect(await remove()).toEqual([403, PASSKEY_SIGN_IN_NEEDED]);
   });
 
   it("needs the reset code, so reading the mailbox isn't enough, and ends after five wrong ones", async () => {

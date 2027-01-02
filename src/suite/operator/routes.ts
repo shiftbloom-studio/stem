@@ -358,7 +358,7 @@ export function operatorRoutes() {
   op.get("/people/:id/delete", async (c) => {
     const p = await person(c);
     if (!p) return c.notFound();
-    if (p.user.id === c.get("operator").userId) return back(c, `/operator/people/${encodeURIComponent(p.user.id)}`, "err", "You can't delete your own account here. Use the account page.");
+    if (p.user.id === c.get("operator").userId) return back(c, `/operator/people/${encodeURIComponent(p.user.id)}`, "err", "You can't delete your own account. Another operator can do it.");
     const counts = await admin(c).deletionCounts(p.user.id);
     return counts ? c.html(deletePage(await base(c), p, counts)) : c.notFound();
   });
@@ -366,7 +366,7 @@ export function operatorRoutes() {
     const p = await person(c);
     if (!p) return c.notFound();
     const to = `/operator/people/${encodeURIComponent(p.user.id)}`;
-    if (p.user.id === c.get("operator").userId) return back(c, to, "err", "You can't delete your own account here. Use the account page.");
+    if (p.user.id === c.get("operator").userId) return back(c, to, "err", "You can't delete your own account. Another operator can do it.");
     const f = await c.req.parseBody();
     const errors: FieldError[] = [];
     if (!svc.sameAddress(str(f.confirm1, 254), p.user.email)) errors.push({ field: "confirm1", message: "That isn't their email address." });
@@ -378,7 +378,7 @@ export function operatorRoutes() {
     if (!r.ok) {
       if (r.error === "not_found") return c.notFound();
       if (r.error === "confirmation_mismatch") return c.html(deletePage(await base(c, false), p, counts, { errors: [{ field: "confirm1", message: "That isn't their email address." }] }), 422);
-      if (r.error === "own_account") return back(c, to, "err", "You can't delete your own account here. Use the account page.");
+      if (r.error === "own_account") return back(c, to, "err", "You can't delete your own account. Another operator can do it.");
       const did = [r.done.mandates ? plural(r.done.mandates, "agent") + " stopped" : "", r.done.apps ? `access of ${plural(r.done.apps, "app")} revoked` : ""].filter(Boolean);
       return back(c, to, "err", `The account is still there. ${did.length ? `Already done: ${did.join(", ")}. ` : ""}Nothing is lost by trying again.`);
     }

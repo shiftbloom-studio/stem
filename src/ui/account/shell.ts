@@ -28,6 +28,7 @@ const accountCss = `
 .card>.hint+*,.card>h2+.hint{margin-top:0}
 .card>h2{margin-bottom:var(--s2)}.card>h2+.hint{margin-bottom:var(--s4)}
 .card.quiet{background:transparent;border-style:dashed}
+.card.quiet>.hint:last-child{margin-bottom:0}
 .card .actions{margin-top:var(--s4)}
 .stats.n4{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(min-width:780px){.stats.n4{grid-template-columns:repeat(4,minmax(0,1fr))}}
