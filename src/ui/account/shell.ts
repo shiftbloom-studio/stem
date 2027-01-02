@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The account dashboard's frame: the seven areas in a side bar (tabs on narrow screens), and the few
 // styles and helpers the areas share. The components and the rest of the styling are the kit in src/ui/kit.ts.
-import { shell, esc, head, part, flash, type Flash } from "../kit";
+import { shell, esc, head, part, flash, avatar, type Flash } from "../kit";
 import type { Ui } from "../pages";
 
 export type Area = "overview" | "security" | "teams" | "secrets" | "apps" | "agents" | "data";
@@ -29,7 +29,7 @@ const accountCss = `
 .card .actions,.part .actions{margin-top:var(--s4)}
 .part-b>.actions:first-child{margin-top:0}
 .list .acts{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
-.live-note{margin:0}.live-note+.small{margin-top:var(--s2)}
+.live-note{margin:0}.live-note+.small{margin-top:var(--s2)}.live-note .st{margin-right:6px}
 .asks{list-style:none;margin:0;padding:0}
 .asks>li{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:var(--s4) var(--s6);padding-top:18px}
 .asks>li+li{margin-top:22px;border-top:1px solid var(--line)}
@@ -45,7 +45,7 @@ const accountCss = `
 .many .big-words{font-size:22px}
 .asking-box{padding:22px var(--s5) var(--s5)}
 .asking-box p{margin:0}
-.asking-box p:first-child strong{color:var(--acc);font:600 22px/1.2 var(--display);letter-spacing:-.018em;word-spacing:.07em}
+.asking-box p:first-child strong{color:var(--acc);font:600 22px/1.2 var(--display);letter-spacing:-.01em}
 .asking-box .words{display:block;font:600 clamp(20px,2.2vw,25px)/1.35 var(--display);margin:var(--s3) 0 var(--s2)}
 .asking-box .actions{margin-top:18px}
 .asking-box .ob:not(.quiet){background:var(--acc);color:var(--on-acc)}
@@ -60,7 +60,7 @@ details.more[open]>summary{margin-bottom:var(--s3)}
 .summary-box{padding:20px var(--s5) 22px;margin:0}
 .summary-box p{margin:0;font-size:17px;line-height:1.5}
 .summary-box h2{margin-bottom:var(--s2)}
-fieldset.fld.group{border:1px solid var(--edge);border-radius:6px;padding:var(--s4);min-width:0}
+fieldset.fld.group{border:1px solid var(--line);border-radius:6px;padding:var(--s4);min-width:0}
 fieldset.fld.group>legend{padding:0 var(--s2);font:600 16px/1.3 var(--sans)}
 .check .small{margin:0}
 progress.meter{display:block;width:100%;max-width:24em;height:8px;margin-top:var(--s2);appearance:none;border:0;border-radius:999px;background:var(--tint);overflow:hidden}
@@ -121,7 +121,7 @@ export function frame(o: Frame) {
   return shell({
     title: `${o.title} · your account · stem.`,
     nav: { items: areas(o.ui).map((a) => (a.key === "agents" && o.asking ? { ...a, waiting: { n: o.asking, what: "request" } } : a)), current: o.area, label: "Your account" },
-    me: `${o.name ? `<b>${esc(o.name)}</b>` : ""}<span>${esc(o.email)}</span>`,
+    me: `${avatar(o.name || o.email)}${o.name ? `<b>${esc(o.name)}</b>` : ""}<span>${esc(o.email)}</span>`,
     legal: o.ui.legal,
     script: "account",
     flash: o.flash,

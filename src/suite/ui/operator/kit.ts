@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The operator dashboard's page shell. The components and styles are the shared kit in src/ui/kit.ts, which the
 // account dashboard uses too; they are re-exported here so the operator pages import from one place.
-import { esc, shell, type Flash } from "../../../ui/kit";
+import { esc, shell, avatar, type Flash } from "../../../ui/kit";
 
 export * from "../../../ui/kit";
 
@@ -30,7 +30,7 @@ export function operatorPage(o: OperatorShellOpts) {
     title: `${o.title} · operator · stem.`,
     nav: { items: NAV.map(([key, href, label, short]) => ({ key, href, label, short })), current: o.nav, label: "Operator" },
     where: "Operator",
-    me: `<span>${esc(o.email)}</span><a href="/account">Account</a>`,
+    me: `${avatar(o.email)}<span>${esc(o.email)}</span><a href="/account">Account</a>`,
     legal: o.legal,
     script: "operator",
     flash: o.flash,
