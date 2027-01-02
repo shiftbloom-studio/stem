@@ -2,7 +2,7 @@
 // Agents: the list, the page that hands a new mandate's ID to an agent, the detail of an assigned mandate with its
 // trail, and the two confirmation pages (stop, throw away). All of it is rendered on the server and works without
 // JavaScript; the script only adds the live "an agent is asking" line, the copy buttons and the dialogs.
-import { frame, head, esc, stamp, type Base } from "./shell";
+import { frame, head, part, esc, stamp, askPanel, type Base } from "./shell";
 import { crumbs, table, row, rowHead, cell, empty, kv, confirmForm, confirmLink, hidden, plural, count } from "../kit";
 import type { MandateApps } from "../../mandates/plugin";
 import { rightWords, plainTerms, size } from "../../dashboard/agent-form";
@@ -50,18 +50,14 @@ export function agentsPage(b: Base, o: { entries: Entry[]; apps: MandateApps; no
   const waiting = entries.filter((e) => e.kind === "draft" && (e.state === "open" || e.state === "asking"));
   const rest = entries.filter((e) => !(e.kind === "draft" && (e.state === "open" || e.state === "asking")));
   const noneYet = !entries.length;
-  const needs = asking.length
-    ? `<section class="needs" aria-labelledby="needs-h"><h2 id="needs-h">Needs you</h2><ul class="list">${asking
-        .map((e) => `<li><div class="main"><strong>${esc(title(e))}</strong><span class="meta">${badge(shown("asking", null, now))} ${words(e.asking!.words)} · answer within ${esc(left(ms(e.asking!.expires_at), now))}</span></div><div class="acts"><a class="ob sm" href="${esc(confirmHref(e.asking!))}">Review</a></div></li>`)
-        .join("")}</ul></section>`
-    : "";
+  const needs = askPanel(asking.map((e) => ({ name: title(e), words: e.asking!.words, href: confirmHref(e.asking!), note: `Answer within ${esc(left(ms(e.asking!.expires_at), now))}` })));
   const notYet = waiting.length
-    ? `<section class="card" aria-labelledby="wait-h"><h2 id="wait-h">Not handed over yet</h2><p class="hint">Each has an ID your agent needs. An ID works for 24 hours and for one agent.</p><ul class="list">${waiting
+    ? part({ id: "wait-h", title: "Not handed over yet", hint: "Each has an ID your agent needs. An ID works for 24 hours and for one agent.", body: `<ul class="list">${waiting
         .map((e) => {
           const back = `/account/agents`;
           return `<li><div class="main"><strong>${esc(title(e))}</strong><span class="meta">${esc(canWords(e.rights, apps))} · ID ends in ${esc(left(ms(e.assign_by || e.expires_at), now))}</span></div><div class="acts"><a class="ob quiet sm" href="/account/agents/${encodeURIComponent(e.id)}">Open</a>${confirmLink({ id: `throw-${e.id}`, href: `/account/agents/${encodeURIComponent(e.id)}/stop`, label: "Throw away", aria: `Throw ${title(e)} away`, form: throwForm(b, e.id, title(e), back) })}</div></li>`;
         })
-        .join("")}</ul></section>`
+        .join("")}</ul>` })
     : "";
   const rows = rest.map((e) => {
     const id = encodeURIComponent(e.id);
@@ -77,14 +73,14 @@ export function agentsPage(b: Base, o: { entries: Entry[]; apps: MandateApps; no
     ]);
   });
   const agents = rest.length
-    ? `<section aria-labelledby="ag-h"><h2 id="ag-h" class="vh">Your agents</h2>${table({ caption: "Your agents, newest first", hideCaption: false, cols: [{ label: "Name" }, { label: "Can" }, { label: "Until" }, { label: "Used" }, { label: "State" }, { label: "Actions", hidden: true, cls: "act" }], rows })}</section>`
+    ? `<section class="gap-lg" aria-labelledby="ag-h"><h2 id="ag-h" class="vh">Your agents</h2>${table({ caption: "Your agents, newest first", hideCaption: false, cols: [{ label: "Name" }, { label: "Can" }, { label: "Until" }, { label: "Used" }, { label: "State" }, { label: "Actions", hidden: true, cls: "act" }], rows })}</section>`
     : "";
   const emptyState = noneYet
     ? empty("No agents yet", "An agent is a program that acts for you: it files your receipts, uploads tonight's screenshots, runs the nightly job. Today none of them can touch anything of yours. Write down what one may do, give it the ID, and confirm it with your passkey when it asks.", `<a class="ob" href="/account/agents/new">New mandate</a>`)
     : "";
-  const body = `${head({ eyebrow: "your account", title: "Agents", sub: "Programs you let act for you. You write the terms; your passkey decides which agent gets them.", acts: noneYet ? undefined : `<a class="ob" href="/account/agents/new">New mandate</a>` })}
+  const body = `${head({ title: "Agents", sub: "Programs you let act for you. You write the terms; your passkey decides which agent gets them.", acts: noneYet ? undefined : `<a class="ob" href="/account/agents/new">New mandate</a>` })}
 <div class="stackv">${needs}${emptyState}${notYet}${agents}</div>`;
-  return frame({ ...b, area: "agents", title: "Agents", body, headExtra: asking.length ? `<noscript><meta http-equiv="refresh" content="30"></noscript>` : undefined });
+  return frame({ ...b, area: "agents", title: "Agents", body, asking: asking.length, headExtra: asking.length ? `<noscript><meta http-equiv="refresh" content="30"></noscript>` : undefined });
 }
 
 // ---------- a mandate that waits for its agent ----------
@@ -104,29 +100,33 @@ export function idPage(b: Base, o: { d: Draft; apps: MandateApps; now: number })
   const name = title(d);
   const t = d.terms;
   const terms = t ? plainTerms({ ttl: t.ttl, depth: t.del_max_depth, budget: t.budget, rights: t.rights }, apps) : d.rights.map((r) => rightWords(r, apps)).join(". ");
-  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: name }])}${head({ eyebrow: "agent", title: `“${name}” is ready`, sub: "Now give your agent its ID.", meta: `<span class="st off"><i aria-hidden="true">◌</i>ID ends in ${esc(left(ms(d.assign_by), now))}</span>` })}
+  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: name }])}${head({ title: `“${name}” is ready`, sub: "Now give your agent its ID.", meta: `<span class="st off"><i aria-hidden="true">◌</i>ID ends in ${esc(left(ms(d.assign_by), now))}</span>` })}
 <div class="stackv">
-<section class="card" aria-labelledby="id-h">
-  <h2 id="id-h">The ID</h2>
-  <div class="idbox"><code id="mandate-id">${esc(d.id)}</code><button class="ob sm" type="button" data-copy="mandate-id" hidden>Copy ID</button></div>
-  <p class="hint mt">Give this ID only to your agent: whoever has it can ask, only you can say yes. It can be used once and ends ${stamp(d.assign_by)}.</p>
-</section>
-<section class="card" aria-labelledby="cmd-h">
-  <h2 id="cmd-h">For your agent</h2>
-  <p class="hint">Run this where the agent runs. It asks stem for this mandate and waits for you.</p>
-  <pre class="cmd" id="agent-command">${esc(agentCommand(b.ui.origin, d.id))}</pre>
-  <div class="actions"><button class="ob quiet sm" type="button" data-copy="agent-command" hidden>Copy this command</button><span class="small" data-copied hidden role="status">Copied.</span></div>
-</section>
-<section class="card" aria-labelledby="ask-h">
-  <h2 id="ask-h">Waiting for your agent</h2>
-  ${askBlock(d, b.csrf)}
-  <p class="hint mt">This page checks every few seconds. Without JavaScript it reloads itself every five.</p>
-</section>
-<section class="card" aria-labelledby="terms-h">
-  <h2 id="terms-h">What it may do</h2>
-  <p>${esc(terms)}</p>
-  <p class="small">Purpose, as apps see it: ${esc(d.purpose)}</p>
-</section>
+${part({
+  id: "id-h",
+  title: "The ID",
+  hint: `Give this ID only to your agent: whoever has it can ask, only you can say yes. It can be used once and ends ${stamp(d.assign_by)}.`,
+  body: `<div class="idbox"><code id="mandate-id">${esc(d.id)}</code><button class="ob sm" type="button" data-copy="mandate-id" hidden>Copy ID</button></div>`,
+})}
+${part({
+  id: "cmd-h",
+  title: "For your agent",
+  hint: "Run this where the agent runs. It asks stem for this mandate and waits for you.",
+  body: `<pre class="cmd" id="agent-command">${esc(agentCommand(b.ui.origin, d.id))}</pre>
+  <div class="actions"><button class="ob quiet sm" type="button" data-copy="agent-command" hidden>Copy this command</button><span class="small" data-copied hidden role="status">Copied.</span></div>`,
+})}
+${part({
+  id: "ask-h",
+  title: "Waiting for your agent",
+  hint: "This page checks every few seconds. Without JavaScript it reloads itself every five.",
+  body: askBlock(d, b.csrf),
+})}
+${part({
+  id: "terms-h",
+  title: "What it may do",
+  body: `<p class="live-note">${esc(terms)}</p>
+  <p class="small">Purpose, as apps see it: ${esc(d.purpose)}</p>`,
+})}
 <p class="actions">${confirmLink({ id: `throw-${d.id}`, href: `/account/agents/${encodeURIComponent(d.id)}/stop`, label: "Throw this mandate away", form: throwForm(b, d.id, name, `/account/agents/${encodeURIComponent(d.id)}`) })}</p>
 </div>`;
   return frame({ ...b, area: "agents", title: name, body, data: { draft: d.id, state: d.state }, headExtra: `<noscript><meta http-equiv="refresh" content="5"></noscript>` });
@@ -139,14 +139,15 @@ export function endedPage(b: Base, o: { d: Draft; apps: MandateApps; now: number
   const locked = d.state === "locked";
   const t = d.terms;
   const terms = t ? plainTerms({ ttl: t.ttl, depth: t.del_max_depth, budget: t.budget, rights: t.rights }, apps) : d.rights.map((r) => rightWords(r, apps)).join(". ");
-  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: name }])}${head({ eyebrow: "agent", title: name, sub: d.purpose, meta: badge(shown(d.state, null, 0)) })}
+  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: name }])}${head({ title: name, sub: d.purpose, meta: badge(shown(d.state, null, 0)) })}
 <div class="stackv">
-<section class="card" aria-labelledby="end-h">
-  <h2 id="end-h">${locked ? "Closed: ten agents asked and none was confirmed" : "No agent was confirmed in time"}</h2>
-  <p>${locked ? "Someone else may have the ID. Nothing was allowed." : "So this ID is dead. Nothing was allowed."}</p>
-  <div class="actions"><a class="ob" href="/account/agents/new?from=${encodeURIComponent(d.id)}">New mandate with the same terms</a>${confirmLink({ id: `throw-${d.id}`, href: `/account/agents/${encodeURIComponent(d.id)}/stop`, label: "Remove it from the list", form: throwForm(b, d.id, name, `/account/agents/${encodeURIComponent(d.id)}`) })}</div>
-</section>
-<section class="card" aria-labelledby="terms-h"><h2 id="terms-h">The terms it had</h2><p>${esc(terms)}</p></section>
+${part({
+  id: "end-h",
+  title: locked ? "Closed: ten agents asked and none was confirmed" : "No agent was confirmed in time",
+  hint: locked ? "Someone else may have the ID. Nothing was allowed." : "So this ID is dead. Nothing was allowed.",
+  body: `<div class="actions"><a class="ob" href="/account/agents/new?from=${encodeURIComponent(d.id)}">New mandate with the same terms</a>${confirmLink({ id: `throw-${d.id}`, href: `/account/agents/${encodeURIComponent(d.id)}/stop`, label: "Remove it from the list", form: throwForm(b, d.id, name, `/account/agents/${encodeURIComponent(d.id)}`) })}</div>`,
+})}
+${part({ id: "terms-h", title: "The terms it had", body: `<p class="live-note">${esc(terms)}</p>` })}
 </div>`;
   return frame({ ...b, area: "agents", title: name, body });
 }
@@ -190,10 +191,10 @@ export function detailPage(b: Base, o: { m: Assigned; trail: Step[]; apps: Manda
     cell("Size", t.bytes ? esc(size(t.bytes)) : "—", "num"),
     cell("Result", outcome(t.outcome)),
   ]));
-  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: name }])}${head({ eyebrow: "agent", title: name, sub: m.name ? m.purpose : undefined, meta: badge(s), acts: live ? confirmLink({ id: `stop-${m.id}`, href: `/account/agents/${encodeURIComponent(m.id)}/stop`, label: "Stop", aria: `Stop ${name}`, form: stopForm(b, m.id, name, m.calls) }) : undefined })}
+  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: name }])}${head({ title: name, sub: m.name ? m.purpose : undefined, meta: badge(s), acts: live ? confirmLink({ id: `stop-${m.id}`, href: `/account/agents/${encodeURIComponent(m.id)}/stop`, label: "Stop", aria: `Stop ${name}`, form: stopForm(b, m.id, name, m.calls) }) : undefined })}
 <div class="stackv">
-<section class="card" aria-labelledby="terms-h"><h2 id="terms-h">Terms</h2>${kv(pairs)}</section>
-${helperList.length ? `<section class="card" aria-labelledby="help-h"><h2 id="help-h">Helpers stem has seen</h2><p class="hint">Only helpers that made a request are visible to stem. Counted over the trail below.</p><ul class="list">${helperList.map((h) => `<li><div class="main"><strong>Level ${h.depth}</strong><span class="meta">${esc(h.holder.slice(0, 8))}… · ${plural(h.n, "request")}, last ${hhmm(h.last)}</span></div></li>`).join("")}</ul></section>` : ""}
+${part({ id: "terms-h", title: "Terms", body: kv(pairs) })}
+${helperList.length ? part({ id: "help-h", title: "Helpers stem has seen", hint: "Only helpers that made a request are visible to stem. Counted over the trail below.", body: `<ul class="list">${helperList.map((h) => `<li><div class="main"><strong>Level ${h.depth}</strong><span class="meta">${esc(h.holder.slice(0, 8))}… · ${plural(h.n, "request")}, last ${hhmm(h.last)}</span></div></li>`).join("")}</ul>` }) : ""}
 <section class="gap-lg" aria-labelledby="trail-h">
   <div class="op-head"><div><h2 id="trail-h">Trail</h2><p class="sub">Up to the last 100 requests it or its helpers made through stem's check, newest first.</p></div><div class="acts"><a class="ob quiet sm" href="/account/agents/${encodeURIComponent(m.id)}/trail.json" download>Download .json</a></div></div>
   ${trail.length ? table({ caption: "Trail", cols: [{ label: "Time" }, { label: "Level" }, { label: "What" }, { label: "Size", cls: "num" }, { label: "Result" }], rows: trailRows }) : empty("Nothing yet", "Requests made with this mandate show up here.")}

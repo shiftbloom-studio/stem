@@ -171,7 +171,7 @@ Run one lane with `npx vitest run --project node` or `--project workerd`.
 
 ## Design
 
-The pages follow the shiftbloom studio brand book: warm off-white paper and ink, Bloom Red `#FF2E52` as the only accent, the Bloom mark drawn as SVG, Clash Display for statements, General Sans for the interface and JetBrains Mono for labels and codes. When you fork, restyle `src/ui/layout.ts`.
+The account and operator pages have a dark green side bar (a top bar on phones) on a light green ground, and lists and forms in two columns. Two colors carry meaning: amber marks the one thing that needs somebody, such as an agent that asks or a passkey reset, and red marks errors and what can't be undone. The counts are shades of the same green. The Bloom mark is drawn as SVG, with Clash Display for headings, General Sans for the interface and JetBrains Mono for codes. Text and controls meet WCAG AA, which `test/contrast.test.ts` checks. When you fork, restyle the colors at the top of `src/ui/layout.ts` and the parts in `src/ui/kit.ts`.
 
 ## Costs
 

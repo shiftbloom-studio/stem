@@ -27,7 +27,7 @@ ${field({ name: `a${i}_max`, label: "Largest single file", value: mine.max, sele
     : `<p class="flash err"><span>No app takes mandates on this stem yet.</span></p>`;
   const moreOpen = !!(v.ttl_long || v.helpers_more || v.nocap || e("ttl") || e("helpers"));
   const long = (v.ttl_long ? Number(v.ttl_long) : Number(v.ttl)) >= 7 * 86400;
-  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: "New mandate" }])}${head({ eyebrow: "agents", title: "New mandate", sub: o.fromName ? `Started from “${o.fromName}”. Change what you like, then create it. It gets a new ID.` : "Write down what an agent may do. You get an ID to give to it. Nothing is allowed until an agent asks with that ID and you confirm with your passkey." })}
+  const body = `${crumbs([{ href: "/account/agents", label: "Agents" }, { label: "New mandate" }])}${head({ title: "New mandate", sub: o.fromName ? `Started from “${o.fromName}”. Change what you like, then create it. It gets a new ID.` : "Write down what an agent may do. You get an ID to give to it. Nothing is allowed until an agent asks with that ID and you confirm with your passkey." })}
 ${o.hasPasskey ? "" : `<div class="warnbox" role="note"><p><strong>You can write the terms now.</strong> To confirm an agent later you need a passkey. <a href="/account/security">Add a passkey</a></p></div>`}
 ${errorSummary(errors)}
 <section class="card" aria-labelledby="start-h">
@@ -68,7 +68,7 @@ ${errorSummary(errors)}
       </div>
     </details>
   </div>
-  <div class="summary-box" role="group" aria-labelledby="sum-h"><span class="label" id="sum-h">In plain words</span><p id="summary" aria-live="polite">${esc(o.summary)}</p></div>
+  <div class="summary-box" role="group" aria-labelledby="sum-h"><h2 id="sum-h">In plain words</h2><p id="summary" aria-live="polite">${esc(o.summary)}</p></div>
   <div class="actions"><button class="ob" type="submit" data-busy="Creating…">Create the mandate</button><a class="ob quiet" href="/account/agents">Cancel</a></div>
   </div>
 </form>`;

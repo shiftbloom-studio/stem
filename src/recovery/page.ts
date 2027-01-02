@@ -29,7 +29,7 @@ const toSecurity = `<a class="btn wide" href="/account/security">Open Security</
 export const introPage = (ui: Ui) =>
   split(ui, {
     title: "Lost your passkeys?",
-    heading: "Lost all your passkeys<em>?</em>",
+    heading: "Lost all your passkeys?",
     lead: `${lead("Ask for a reset here. Once an operator knows it's you, you can add new passkeys and remove the old ones.")}${lead("Until then you still get into your account and your apps with a code by email.")}`,
     panel: `<ol class="steps">
       <li>Sign in with a code by email and say what happened.</li>
@@ -45,7 +45,7 @@ export const introPage = (ui: Ui) =>
 export const formPage = (ui: Ui, o: { email: string; csrf: string; last: string | null; reason?: string; error?: string }) =>
   split(ui, {
     title: "Ask for a passkey reset",
-    heading: "Ask for a passkey reset<em>.</em>",
+    heading: "Ask for a passkey reset",
     lead: `${lead(`For the account <strong>${esc(o.email)}</strong>. Only ask if none of your passkeys works anymore.`)}${o.last ? lead(esc(o.last)) : ""}`,
     panel: `<form class="stack" method="post" action="/recover-me"><input type="hidden" name="_csrf" value="${esc(o.csrf)}">
       <label class="f" for="reason">What happened to your passkeys?</label>
@@ -60,7 +60,7 @@ export const formPage = (ui: Ui, o: { email: string; csrf: string; last: string 
 export const waitingPage = (ui: Ui, o: { email: string; createdAt: number; expiresAt: number }) =>
   split(ui, {
     title: "Your request is in",
-    heading: "Your request is in<em>.</em>",
+    heading: "Your request is in",
     lead: lead(`An operator checks with you that it's yours, and then decides. We email the answer to <strong>${esc(o.email)}</strong>.`),
     panel: `<p style="margin:0">Sent ${stamp(o.createdAt)}.</p>
     <p class="small">It lapses ${stamp(o.expiresAt)} if nobody decides until then. You can ask again after that.</p>
@@ -72,7 +72,7 @@ export const waitingPage = (ui: Ui, o: { email: string; createdAt: number; expir
 export const signInAgainPage = (ui: Ui, o: { expiresAt: number }) =>
   split(ui, {
     title: "Your reset is approved",
-    heading: "Your reset is approved<em>.</em>",
+    heading: "Your reset is approved",
     lead: lead("Sign in once more with a new code by email. Then enter the reset code from the operator who checked with you."),
     panel: `<a class="btn wide" href="${esc(RECOVER_SIGN_IN)}">Get a new code</a>
     <p class="small">You can start until ${stamp(o.expiresAt)}. No reset code yet? Ask the operator for it. We never send it by email.</p>`,
@@ -81,7 +81,7 @@ export const signInAgainPage = (ui: Ui, o: { expiresAt: number }) =>
 export const startPage = (ui: Ui, o: { csrf: string; error?: string }) =>
   split(ui, {
     title: "Your reset is approved",
-    heading: "Ready when you are<em>.</em>",
+    heading: "Ready when you are",
     lead: `${lead(`Enter the reset code from the operator who checked with you. Once you press Start, you have ${MINUTES} minutes to add new passkeys and remove the old ones.`)}${lead("This works once, and only in this browser.")}`,
     panel: `<form class="stack" method="post" action="/recover-me/start"><input type="hidden" name="_csrf" value="${esc(o.csrf)}">
       <label class="f">Reset code<input class="code" name="code" id="reset-code" required inputmode="numeric" autocomplete="off" maxlength="${CODE_DIGITS + 3}" aria-describedby="reset-code-hint${o.error ? " reset-code-error" : ""}"${o.error ? ` aria-invalid="true" autofocus` : ""}></label>
@@ -95,7 +95,7 @@ export const startPage = (ui: Ui, o: { csrf: string; error?: string }) =>
 export const notNeededPage = (ui: Ui, why: "no_passkeys" | "has_access") =>
   split(ui, {
     title: "You don't need a reset",
-    heading: "You don't need a reset<em>.</em>",
+    heading: "You don't need a reset",
     lead: lead(why === "no_passkeys" ? "Your account has no passkeys. You can add one right away." : "You signed in with a passkey, so you can add and remove passkeys yourself."),
     panel: toSecurity,
   });
@@ -104,7 +104,7 @@ export const notNeededPage = (ui: Ui, why: "no_passkeys" | "has_access") =>
 export const nobodyPage = (ui: Ui) =>
   split(ui, {
     title: "This needs a second operator",
-    heading: "This needs a second operator<em>.</em>",
+    heading: "This needs a second operator",
     lead: lead("You are the only operator of this stem, and nobody decides about their own account."),
     panel: `<p style="margin:0">Add a second address to <code>OPERATORS</code>, or remove your passkeys in the database as described in the README.</p>`,
   });

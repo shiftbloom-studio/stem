@@ -24,12 +24,13 @@ export type OperatorShellOpts = {
   body: string;
 };
 
-/** The operator shell: skip link, navigation, main column. */
+/** The operator shell: the operator areas in the side bar, and the way back to the account. */
 export function operatorPage(o: OperatorShellOpts) {
   return shell({
     title: `${o.title} · operator · stem.`,
-    nav: { items: NAV.map(([key, href, label, short]) => ({ key, href, label, short })), current: o.nav, label: "Operator", heading: "operator" },
-    right: `<span class="small">${esc(o.email)} · <a href="/account">Account</a></span>`,
+    nav: { items: NAV.map(([key, href, label, short]) => ({ key, href, label, short })), current: o.nav, label: "Operator" },
+    where: "Operator",
+    me: `<span>${esc(o.email)}</span><a href="/account">Account</a>`,
     legal: o.legal,
     script: "operator",
     flash: o.flash,

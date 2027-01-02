@@ -14,8 +14,8 @@ export function landingPage(ui: Ui) {
     { title: "stem. · sign-in for shiftbloom studio", index: true, description: DESC, canonical: `${ui.origin}/`, legal: ui.legal, page: "landing" },
     `<section class="split">
   <div>
-    <span class="label">shiftbloom studio · sign-in</span>
-    <h1 style="margin-top:14px">One way in to everything we build<em>.</em></h1>
+    <span class="label as-is">shiftbloom studio · sign-in</span>
+    <h1 style="margin-top:14px">One way in to everything we build</h1>
     <p class="lead">stem is the account behind shiftbloom studio apps. There's no password to remember: your device signs you in with a passkey, or we email you a short code.</p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:28px">
       <a class="btn" href="/account" data-when="in" hidden>Your account</a>
@@ -66,14 +66,14 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
     : `${clientName ? `<strong>${esc(clientName)}</strong> wants` : "We want"} to make sure it's still you before you go on. Use your passkey, or get a code by email if it isn't at hand.`;
   const intro = recovering
     ? `<span class="label">passkey reset</span>
-    <h1 style="margin-top:14px">Get a code by email<em>.</em></h1>
+    <h1 style="margin-top:14px">Get a code by email</h1>
     <p class="lead">It signs you in to ask for a passkey reset, or to start one that was approved.</p>`
     : stepUp
     ? `<span class="label">confirm it's you</span>
-    <h1 style="margin-top:14px">One more check<em>.</em></h1>
+    <h1 style="margin-top:14px">One more check</h1>
     <p class="lead">${ask}</p>`
     : `<span class="label">sign in</span>
-    <h1 style="margin-top:14px">Welcome back<em>.</em></h1>
+    <h1 style="margin-top:14px">Welcome back</h1>
     <p class="lead">${target} New here? Same steps: the first code you confirm creates your account.</p>`;
   return page(
     { title: stepUp && !recovering ? "Confirm it's you · stem." : "Sign in · stem.", page: "sign-in", legal: ui.legal, turnstile: !!ui.turnstileSiteKey, data: adding ? { adding: "passkey" } : undefined },
@@ -136,7 +136,7 @@ export function consentPage(ui: Ui, client: { name: string; uri: string | null }
     `<section class="split">
   <div>
     <span class="label">permission</span>
-    <h1 style="margin-top:14px">${esc(client.name)} wants to use your stem account<em>.</em></h1>
+    <h1 style="margin-top:14px">${esc(client.name)} wants to use your stem account</h1>
     ${client.uri ? `<p class="lead">From <a href="${esc(client.uri)}" rel="noopener">${esc(new URL(client.uri).host)}</a>.</p>` : ""}
   </div>
   <div class="panel stack">
@@ -155,7 +155,7 @@ export function invitePage(ui: Ui, inv: { id: string; orgName: string; email: st
   if (!inv)
     return page(
       { title: "Invitation · stem.", legal: ui.legal },
-      `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">invitation</span><h1 style="margin-top:14px">This invitation doesn't work anymore<em>.</em></h1>
+      `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">invitation</span><h1 style="margin-top:14px">This invitation doesn't work anymore</h1>
 <p class="lead">It may have expired, been withdrawn or already been used. Ask the person who invited you to send a new one.</p></section>`,
     );
   return page(
@@ -163,7 +163,7 @@ export function invitePage(ui: Ui, inv: { id: string; orgName: string; email: st
     `<section class="split">
   <div>
     <span class="label">invitation</span>
-    <h1 style="margin-top:14px">Join ${esc(inv.orgName)}<em>.</em></h1>
+    <h1 style="margin-top:14px">Join ${esc(inv.orgName)}</h1>
     <p class="lead">${inv.inviter ? `${esc(inv.inviter)} invited` : "You've been invited with"} <strong>${esc(inv.email)}</strong>.</p>
   </div>
   <div class="panel stack">
@@ -180,7 +180,7 @@ export function invitePage(ui: Ui, inv: { id: string; orgName: string; email: st
 export function messagePage(ui: Ui, title: string, text: string, status = "not found") {
   return page(
     { title: `${title} · stem.`, legal: ui.legal },
-    `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">${esc(status)}</span><h1 style="margin-top:14px">${esc(title)}<em>.</em></h1><p class="lead">${esc(text)}</p>
+    `<section style="padding-top:clamp(32px,6vw,64px);max-width:36em"><span class="label">${esc(status)}</span><h1 style="margin-top:14px">${esc(title)}</h1><p class="lead">${esc(text)}</p>
 <p style="margin-top:24px"><a class="btn" href="/">Back to the start</a></p></section>`,
   );
 }

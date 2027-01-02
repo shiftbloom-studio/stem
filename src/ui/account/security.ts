@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Security: passkeys, and where the person is signed in.
-import { frame, head, esc, item, jsButton, stamp, needsScript, type Base } from "./shell";
+import { frame, head, part, esc, item, jsButton, stamp, needsScript, type Base } from "./shell";
 import { confirmNeeded } from "../pages";
 import { CONFIRM_TO_ADD_PASSKEY } from "../../util";
 import { browserOf } from "../../ua";
@@ -24,21 +24,23 @@ export function securityPage(b: Base, o: { passkeys: PasskeyRow[]; sessions: Ses
   ${needsScript("Adding, renaming or removing a passkey")}`
     : `<p class="hint mt">You signed in with a code by email. Adding, renaming or removing a passkey takes one of the passkeys above.</p>
   <div class="actions"><a class="ob" href="${esc(CONFIRM_TO_ADD_PASSKEY)}">Sign in with a passkey</a><a class="ob quiet" href="/recover-me">Lost them all?</a></div>`;
-  const body = `${head({ eyebrow: "your account", title: "Security", sub: "How you sign in, and where you are signed in right now." })}
+  const body = `${head({ title: "Security", sub: "How you sign in, and where you are signed in right now." })}
 ${reset}<div class="stackv">
-<section class="card" aria-labelledby="pk-h">
-  <h2 id="pk-h">Passkeys</h2>
-  <p class="hint">Each passkey lives on one device or in one password manager. A passkey signs you in, confirms the agents you allow and reveals the secrets shared with you.</p>
-  ${keys}
-  ${change}
-</section>
-<section class="card" aria-labelledby="ses-h">
-  <h2 id="ses-h">Where you're signed in</h2>
-  <p class="hint">Every browser and device that has a session with your account.</p>
-  ${sess}
+${part({
+  id: "pk-h",
+  title: "Passkeys",
+  hint: "Each passkey lives on one device or in one password manager. A passkey signs you in, confirms the agents you allow and reveals the secrets shared with you.",
+  body: `${keys}
+  ${change}`,
+})}
+${part({
+  id: "ses-h",
+  title: "Where you're signed in",
+  hint: "Every browser and device that has a session with your account.",
+  body: `${sess}
   <div class="actions"><button class="ob quiet" type="button" id="revoke-others" data-busy="Signing out…" data-js hidden>Sign out everywhere else</button><button class="ob quiet" type="button" id="sign-out" data-js hidden>Sign out</button></div>
-  ${needsScript("Ending a session or signing out")}
-</section>
+  ${needsScript("Ending a session or signing out")}`,
+})}
 </div>`;
   return frame({ ...b, area: "security", title: "Security", body });
 }

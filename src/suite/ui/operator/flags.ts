@@ -51,7 +51,7 @@ export function flagsPage(b: Base, o: { flags: Flag[]; values?: FlagForm; errors
     });
     return `<section class="blk" aria-labelledby="flags-${esc(app)}"><h2 id="flags-${esc(app)}">${esc(app)}</h2>${table({ caption: `Flags of ${app}`, fixed: true, cols: [{ label: "Flag", w: 30 }, { label: "Status", w: 14 }, { label: "Changed", w: 18 }, { label: "Actions", hidden: true }], rows })}</section>`;
   });
-  const list = o.flags.length ? groups.join("") : `<div class="blk">${empty("No flags yet.", "A flag switches one feature of an app on or off without a deploy. Add the first one below.", `<a class="ob" href="#new-flag">Add the first flag</a>`)}</div>`;
+  const list = o.flags.length ? groups.join("") : `<div class="blk">${empty("No flags yet", "A flag switches one feature of an app on or off without a deploy. Add the first one below.", `<a class="ob" href="#new-flag">Add the first flag</a>`)}</div>`;
   const off = o.flags.filter((f) => !f.enabled).length;
   const sub = o.flags.length ? `${plural(o.flags.length, "flag")} across ${plural(apps.length, "app")}, ${off ? `${off} switched off` : "all switched on"}. Apps pick up a change within about a minute.` : "No app has a flag here, so every app runs on its own defaults.";
 
@@ -61,7 +61,7 @@ export function flagsPage(b: Base, o: { flags: Flag[]; values?: FlagForm; errors
     email: b.email,
     legal: b.legal,
     flash: b.flash,
-    body: `${head({ eyebrow: "flags", title: "Flags", sub, acts: o.flags.length ? `<a class="ob" href="#new-flag">New flag</a>` : "" })}
+    body: `${head({ title: "Flags", sub, acts: o.flags.length ? `<a class="ob" href="#new-flag">New flag</a>` : "" })}
 ${errors.length ? errorSummary(errors) : ""}${list}
 <section class="blk card" id="new-flag" aria-labelledby="h-new-flag"><h2 id="h-new-flag">Add a flag</h2><p class="small">An app only follows flags it knows by name. A flag it doesn't ask for does nothing.</p>${newFlagForm(b, o.values || {}, errors)}</section>`,
   });

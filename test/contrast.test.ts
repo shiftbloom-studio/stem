@@ -2,6 +2,7 @@
 // WCAG 2.1 AA over the colour pairs the pages really use, computed from the shipped CSS.
 import { describe, it, expect } from "vitest";
 import { css } from "../src/ui/layout";
+import { kitCss } from "../src/ui/kit";
 
 type RGB = [number, number, number];
 const root = css.match(/:root\{([^}]*)\}/)![1];
@@ -37,12 +38,18 @@ describe("contrast (WCAG AA)", () => {
     ["ink on paper", solid("ink"), paper],
     ["ink on panel", solid("ink"), solid("warm")],
     ["ink on field", solid("ink"), solid("field")],
+    ["ink on a good state", solid("ink"), solid("tint")],
+    ["ink on a failure", solid("ink"), solid("bad-bg")],
     ["muted text on paper", on("ink60", paper), paper],
     ["muted text on panel", on("ink60", solid("warm")), solid("warm")],
-    ["divider label on paper", on("ink60", paper), paper],
-    ["link/error on paper", solid("root"), paper],
-    ["link/error on panel", solid("root"), solid("warm")],
-    ["pill on blush", solid("root"), solid("blush")],
+    ["muted text on field", on("ink60", solid("field")), solid("field")],
+    ["error on paper", solid("bad"), paper],
+    ["error on panel", solid("bad"), solid("warm")],
+    ["error on field", solid("bad"), solid("field")],
+    ["what waits for you", solid("on-acc"), solid("acc")],
+    ["what waits for you, hover", solid("on-acc"), solid("acc-hover")],
+    ["button that can't be undone", WHITE, solid("bad")],
+    ["button that can't be undone, hover", WHITE, solid("bad-hover")],
     ["button label", WHITE, solid("btn")],
     ["button label, hover", WHITE, solid("btn-hover")],
     ["button label, active", WHITE, solid("btn-active")],
@@ -56,18 +63,45 @@ describe("contrast (WCAG AA)", () => {
   });
 
   const nonText: [string, RGB, RGB][] = [
-    ["focus ring on paper", solid("root"), paper],
-    ["focus ring on panel", solid("root"), solid("warm")],
+    ["focus ring on paper", solid("focus"), paper],
+    ["focus ring on panel", solid("focus"), solid("warm")],
     ["button on paper", solid("btn"), paper],
     ["button on panel", solid("btn"), solid("warm")],
     ["ghost outline on paper", solid("ink"), paper],
-    ["input border on field", on("ink60", solid("field")), solid("field")],
-    ["input border on paper", on("ink60", solid("field")), paper],
-    ["input border on panel", on("ink60", solid("field")), solid("warm")],
-    ["focus border on field", solid("bloom"), solid("field")],
+    ["input border on field", solid("edge"), solid("field")],
+    ["input border on paper", solid("edge"), paper],
+    ["input border on panel", solid("edge"), solid("warm")],
+    ["focus border on field", solid("act"), solid("field")],
   ];
   it.each(nonText)("%s is at least 3:1", (_n, fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  // The side bar and the dark blocks of the dashboards set their own values for the same tokens.
+  const dark = kitCss.match(/\.rail,\.ask,[^{]*\{([^}]*)\}/)![1];
+  const rail = kitCss.match(/\n\.rail\{([^}]*)\}/)![1];
+  const at = (css: string, name: string): RGB => {
+    const m = css.match(new RegExp(`--${name}:(#[0-9A-Fa-f]{6})`));
+    if (!m) throw new Error(`missing --${name}`);
+    return rgb(m[1]);
+  };
+  it.each<[string, RGB, RGB, number]>([
+    ["text in a dark block", at(dark, "ink"), solid("deep"), 4.5],
+    ["muted text in a dark block", at(dark, "ink60"), solid("deep"), 4.5],
+    ["heading in a dark block", solid("acc"), solid("deep"), 4.5],
+    ["button label in a dark block", at(dark, "btn-ink"), at(dark, "btn"), 4.5],
+    ["button outline in a dark block", at(dark, "edge"), solid("deep"), 3],
+    ["focus ring in a dark block", at(dark, "focus"), solid("deep"), 3],
+    ["side bar", at(dark, "ink"), solid("rail"), 4.5],
+    ["side bar, who is signed in", at(rail, "ink60"), solid("rail"), 4.5],
+    ["side bar, current area", at(dark, "ink"), at(dark, "warm"), 4.5],
+  ])("%s is readable", (_n, fg, bg, least) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(least);
+  });
+  it("the counts are readable on every shade of green", () => {
+    const shades = [...kitCss.matchAll(/--bg:(#[0-9A-Fa-f]{6});--fg:(#[0-9A-Fa-f]{6})/g)];
+    expect(shades.length).toBeGreaterThanOrEqual(9);
+    for (const [, bg, fg] of shades) expect(ratio(rgb(fg), rgb(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it("keeps every button state visibly different", () => {
@@ -86,9 +120,9 @@ describe("contrast (WCAG AA)", () => {
     expect(css).toMatch(/\.btn\.ghost:hover\{background:var\(--ink\);color:#fff\}/);
     expect(css).toMatch(/\.btn\.ghost:active\{background:var\(--ink60\);color:#fff\}/);
     expect(css).toMatch(/\.btn\.ghost\[disabled\]\{background:transparent;color:var\(--ink60\)/);
-    expect(css).toMatch(/button:focus-visible,#resend-check:focus-visible\{outline:2px solid var\(--root\)/);
+    expect(css).toMatch(/button:focus-visible,#resend-check:focus-visible\{outline:3px solid var\(--focus\)/);
     expect(css).toMatch(/\.btn\.ghost\[aria-disabled=true\]\{color:var\(--ink60\);box-shadow:inset 0 0 0 1px var\(--ink60\)\}/);
     expect(css).toMatch(/\.btn\.ghost\[aria-disabled=true\]:hover\{background:transparent;color:var\(--ink60\)\}/);
-    expect(css).toMatch(/input,textarea,select\{[^}]*border:1px solid var\(--ink60\)/);
+    expect(css).toMatch(/input,textarea,select\{[^}]*border:1px solid var\(--edge\)/);
   });
 });

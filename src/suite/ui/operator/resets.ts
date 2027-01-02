@@ -60,7 +60,7 @@ export function resetPage(b: Base, d: Detail, o: { errors?: FieldError[] } = {})
     legal: b.legal,
     flash: b.flash,
     body: `${crumbs([{ href: "/operator/people", label: "People" }, { label: "Passkey reset" }])}
-${head({ eyebrow: "passkey reset", title: name, meta: d.running ? status("live", "Started, open right now") : status(...STATE[r.status]) })}
+${head({ kind: "Passkey reset", title: name, meta: d.running ? status("live", "Started, open right now") : status(...STATE[r.status]) })}
 ${errors.length ? errorSummary(errors) : ""}${warning}
 <div class="${decision ? "grid2 " : ""}blk"><div class="stackv"><section class="card" aria-labelledby="h-req"><h2 id="h-req">The request</h2><p class="prewrap">${esc(r.reason)}</p>${facts}</section><section class="card" aria-labelledby="h-pk"><h2 id="h-pk">Passkeys (${d.passkeys.length})</h2>${keys}</section></div>${decision ? `<div class="stackv">${decision}</div>` : ""}</div>`,
   });
