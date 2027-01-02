@@ -3,8 +3,6 @@
 // renamed and removed only by someone who holds one of them; a code by email still signs in everywhere, but doesn't
 // change them.
 // The first passkey is the exception: an account without one adds it after the email code.
-// Deleting an operator's account removes the passkeys that open the dashboard (src/suite/operator/gate.ts), so that
-// follows the same rule. Everyone else can delete their account from any sign-in.
 //
 // Someone who lost every passkey asks for a reset at /recover-me. Once an operator approved it and gave them the reset
 // code, one email-code session gets a short window in which the rule lets it through (src/recovery/reset.ts). So the rule needs operators: with
@@ -14,14 +12,12 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, APIError, getSessionFromCtx } from "better-auth/api";
 import type { Env } from "../env";
-import { isOperatorUser } from "./operators";
 import { strengthClaims } from "../strength";
-import { cancelResets, openWindow, recoveryOn, startedReset } from "../recovery/reset";
+import { cancelResets, openWindow, recoveryOn } from "../recovery/reset";
 
 /** The answer's code when someone tries to change passkeys from an email-code session. The page shows the message. */
 export const PASSKEY_SIGN_IN_NEEDED = "PASSKEY_SIGN_IN_NEEDED";
-const DELETE_ACCOUNT = "/delete-user";
-const CHANGES = new Set(["/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/update-passkey", "/passkey/delete-passkey", DELETE_ACCOUNT]);
+const CHANGES = new Set(["/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/update-passkey", "/passkey/delete-passkey"]);
 
 type Db = Parameters<typeof strengthClaims>[0];
 
@@ -51,13 +47,9 @@ export const passkeyRule = (env: Env) =>
             const s = await getSessionFromCtx(ctx);
             // Signed-out requests are refused by the endpoint itself.
             if (!s) return;
-            const deleting = ctx.path === DELETE_ACCOUNT;
-            if (deleting && !isOperatorUser(env, s.user)) return;
             const access = await passkeyAccess(env, ctx.context.adapter as never, { userId: s.user.id, sessionId: s.session.id });
-            // A reset is for changing passkeys. It doesn't open the way to deleting an operator's account, also not
-            // once the session has removed every passkey.
-            if (access.allowed && !(deleting && (await startedReset(env, s.session.id)))) return;
-            throw new APIError("FORBIDDEN", { code: PASSKEY_SIGN_IN_NEEDED, message: deleting ? "Sign in with one of your passkeys to delete this account." : "Sign in with one of your passkeys to add, rename or remove a passkey." });
+            if (access.allowed) return;
+            throw new APIError("FORBIDDEN", { code: PASSKEY_SIGN_IN_NEEDED, message: "Sign in with one of your passkeys to add, rename or remove a passkey." });
           }),
         },
       ],

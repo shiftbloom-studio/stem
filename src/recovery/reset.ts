@@ -146,9 +146,6 @@ export async function openWindow(env: Env, s: { userId: string; sessionId: strin
   return r ? r.expiresAt : null;
 }
 
-/** Whether this session started a reset, however that went on. */
-export const startedReset = async (env: Env, sessionId: string): Promise<boolean> => (await query(env.DB, `select 1 from "passkeyReset" where "sessionId" = ?1 limit 1`, sessionId)).length > 0;
-
 /**
  * A passkey sign-in shows that a passkey isn't lost: whatever is open for the account ends. So does a window that has
  * started. Whoever signed in with a passkey can change passkeys anyway, and a stranger's window must not outlast it.

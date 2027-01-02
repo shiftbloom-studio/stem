@@ -5,7 +5,7 @@ import { CODE_LIFETIME_MS, SEND_INTERVAL_MS } from "../limits";
 import { page, SOURCE_URL } from "./layout";
 import { CONFIRM_TO_ADD_PASSKEY } from "../util";
 
-export type Ui = { legal: boolean; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean; /** Operators approve passkey resets (src/recovery), so passkeys are changed from a passkey sign-in. */ recovery?: boolean };
+export type Ui = { legal: boolean; /** The operator's address from LEGAL, where people ask for their account to be deleted. */ contact?: string | null; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean; /** Operators approve passkey resets (src/recovery), so passkeys are changed from a passkey sign-in. */ recovery?: boolean };
 
 const DESC = "The sign-in behind shiftbloom studio apps. Passkeys or a code by email, no passwords. Open source, on Cloudflare Workers.";
 

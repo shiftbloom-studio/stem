@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Your data: the download first, and the one thing that can't be undone last and quiet.
-import { frame, head, needsScript, type Base } from "./shell";
+import { frame, head, esc, type Base } from "./shell";
 
 export function dataPage(b: Base) {
+  const contact = b.ui.contact;
+  const ask = contact ? `email <a href="mailto:${esc(contact)}?subject=${encodeURIComponent("Delete my stem account")}">${esc(contact)}</a>` : "contact the operator";
   const body = `${head({ eyebrow: "your account", title: "Your data", sub: "What stem keeps about you, and how to take it with you or have it removed." })}
 <div class="stackv">
 <section class="card" aria-labelledby="dl-h">
@@ -12,9 +14,7 @@ export function dataPage(b: Base) {
 </section>
 <section class="card quiet" aria-labelledby="del-h">
   <h2 id="del-h">Delete your account</h2>
-  <p class="hint">This removes your account, passkeys, sessions and team memberships at once${b.ui.mandates ? ", and stops every agent you allowed" : ""}. Apps keep only what they stored themselves. It can't be undone.</p>
-  <div class="actions"><button class="ob danger" type="button" id="delete-account" data-js hidden>Delete my account</button></div>
-  ${needsScript("Deleting your account")}
+  <p class="hint">To have your account deleted, ${ask} from the address you sign in with. We then delete your account, passkeys, sessions and team memberships${b.ui.mandates ? ", and stop every agent you allowed" : ""}. Apps keep only what they stored themselves. It can't be undone.</p>
 </section>
 </div>`;
   return frame({ ...b, area: "data", title: "Your data", body });

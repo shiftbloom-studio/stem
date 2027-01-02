@@ -79,7 +79,7 @@ export function personPage(b: Base, o: { p: Person; currentSession: string; oper
 
   const feed = p.activity.length ? `<ol class="feed">${p.activity.map((r) => `<li>${when(r.at)}<span class="what"><strong>${esc(p.actors.get(r.actor) || r.actor)}</strong> ${esc(r.summary)}<code>${esc(r.action)}</code></span></li>`).join("")}</ol>` : `<p class="small">Nothing has been done to this account from here.</p>`;
 
-  const data = `<section class="card" aria-labelledby="h-data"><h2 id="h-data">Data</h2><p class="small">Export gives you what the person could download themselves. Deleting removes the account for good.</p><div class="actions mt"><form class="inline" method="post" action="/operator/people/${uid}/export">${hidden("_csrf", b.csrf)}<button class="ob quiet" type="submit">Export as JSON</button></form>${own ? `<span class="small">Delete your own account on the <a href="/account">account page</a>.</span>` : `<a class="ob danger" href="/operator/people/${uid}/delete">Delete account…</a>`}</div></section>`;
+  const data = `<section class="card" aria-labelledby="h-data"><h2 id="h-data">Data</h2><p class="small">Export gives you what the person could download themselves. Deleting removes the account for good.</p><div class="actions mt"><form class="inline" method="post" action="/operator/people/${uid}/export">${hidden("_csrf", b.csrf)}<button class="ob quiet" type="submit">Export as JSON</button></form>${own ? `<span class="small">Another operator can delete your account.</span>` : `<a class="ob danger" href="/operator/people/${uid}/delete">Delete account…</a>`}</div></section>`;
 
   return operatorPage({
     title: "Person",

@@ -22,9 +22,12 @@ All notable changes to this project are listed here.
 ### Fixed
 - A new passkey is named after where it lives, not after the computer that added it: a security key used on Windows is a "Security key", no longer "Windows". Password managers and Windows Hello go by their own name.
 
+### Changed
+- People ask by email for their account to be deleted, at the address in `LEGAL`, and an operator deletes it under `/operator`. The button on the account page is gone and `POST /api/auth/delete-user` answers 404. The privacy policy (English and German) says so.
+
 ### Upgrade notes
 - Apply the D1 migration `0011_passkey_reset` before deploying.
-- List at least two people in `OPERATORS`: nobody can approve a reset of their own account.
+- List at least two people in `OPERATORS`: nobody can approve a reset of their own account, and deleting an operator's account takes another operator. With `OPERATORS` empty, nobody can delete accounts.
 - Follow `docs/signing.md`, "Upgrading from a version that signed with EdDSA", before you deploy: apps that verify stem's tokens must accept `ML-DSA-65` first, and the build refuses a `SIGNING_ALG` with `EdDSA` in it.
 - Mandates with a classical key or passkey in them end. Write new ones.
 - Apps that take mandates need room for about 20 KB of request headers, and more with helpers (`docs/mandates.md`). Apps that copied `src/mandates/verify.ts` copy it again.
