@@ -111,7 +111,7 @@ const button = (href: string, label: string) => para(`<a href="${esc(href)}" sty
 /** To every operator: someone asked. The person's own words stay out of it; they are on the page behind the link. */
 export function resetWaitingMail(to: string, o: { account: string; url: string; until: Date }): Mail {
   const ask = `asked for a passkey reset. They signed in with a code by email and say that none of their passkeys works anymore.`;
-  const how = "Confirm with them another way first that the request is theirs, for example on the phone. Email alone isn't enough: someone who can read their mailbox could have sent this.";
+  const how = "Confirm with them another way first that the request is theirs, for example on the phone. Email alone isn't enough: someone who can read their mailbox could have sent this. Once you approve, you get a reset code to give them on that call.";
   const then = `This link only opens the request. You decide there, signed in with your passkey. The request lapses on ${mailTime(o.until)}.`;
   return {
     to,
@@ -142,8 +142,8 @@ ${button(o.sessions, "See where you're signed in")}`, RESET_FOOTER),
 
 export function resetApprovedMail(to: string, o: { url: string; until: Date }): Mail {
   const what = "An operator approved the passkey reset for your stem account.";
-  const how = "Sign in with a new code by email and press Start. From then on you have 10 minutes to add new passkeys and remove the old ones. It works once, and only in the browser where you start, so use a device that should get a new passkey.";
-  const until = `You can start until ${mailTime(o.until)}.`;
+  const how = "Sign in with a new code by email, enter the reset code from the operator who checked with you, and press Start. From then on you have 10 minutes to add new passkeys and remove the old ones. It works once, and only in the browser where you start, so use a device that should get a new passkey.";
+  const until = `You can start until ${mailTime(o.until)}. We never send the reset code by email: if you don't have it yet, ask the operator.`;
   const ifNot = "If you didn't ask for this, sign in with one of your passkeys now. That cancels the reset.";
   return {
     to,
@@ -156,13 +156,14 @@ ${button(o.url, "Go to your reset")}
   };
 }
 
-export function resetDeniedMail(to: string, o: { sessionsEnded: boolean }): Mail {
-  const what = "An operator declined the passkey reset for your stem account. Your passkeys stay as they are.";
+export function resetDeniedMail(to: string, o: { sessionsEnded: boolean; takenBack?: boolean }): Mail {
+  const what = o.takenBack ? "An operator took back the approval of the passkey reset for your stem account. It can't be used anymore." : "An operator declined the passkey reset for your stem account. Your passkeys stay as they are.";
   const sessions = "All sessions of your account were ended as well, so you need to sign in again everywhere.";
+  const title = o.takenBack ? "Your passkey reset was taken back" : "Your passkey reset was declined";
   return {
     to,
-    subject: "Your passkey reset was declined",
+    subject: title,
     text: `${what}${o.sessionsEnded ? `\n\n${sessions}` : ""}`,
-    html: wrap("Your passkey reset was declined", `${para(what)}${o.sessionsEnded ? `\n${para(sessions)}` : ""}`, RESET_FOOTER),
+    html: wrap(title, `${para(what)}${o.sessionsEnded ? `\n${para(sessions)}` : ""}`, RESET_FOOTER),
   };
 }

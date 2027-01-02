@@ -157,6 +157,8 @@ code.id{font:400 12.5px/1.4 var(--mono);color:var(--ink60)}
 .dim{color:var(--ink60)}
 .secret{border:1px dashed var(--ink);background:var(--field);border-radius:16px;padding:var(--s5);margin-bottom:var(--s6)}
 .secret h2{margin-bottom:var(--s2)}
+.stackv>.secret{margin-bottom:0}
+.secret-value.reset-code{font-size:26px;letter-spacing:.08em;text-align:center}
 .secret-row{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;margin:var(--s4) 0}
 .secret-value{font:500 15px/1.5 var(--mono);user-select:all;word-break:break-all;background:var(--warm);border-radius:12px;padding:var(--s3) var(--s4);flex:1 1 20em;min-width:0}
 .pager{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin-top:var(--s4)}

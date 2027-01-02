@@ -5,7 +5,7 @@ import { page } from "../ui/layout";
 import { stamp } from "../ui/account/shell";
 import type { Ui } from "../ui/pages";
 import { RECOVER_SIGN_IN } from "../util";
-import { REASON_MAX, REASON_MIN, WINDOW_MS } from "./reset";
+import { CODE_DIGITS, REASON_MAX, REASON_MIN, WINDOW_MS } from "./reset";
 
 const MINUTES = WINDOW_MS / 60_000;
 const css = `textarea{resize:vertical;min-height:120px}.steps{margin:0;padding-left:1.3em;display:grid;gap:10px}.split .lead+.lead{margin-top:12px}`;
@@ -33,8 +33,8 @@ export const introPage = (ui: Ui) =>
     lead: `${lead("Ask for a reset here. Once an operator knows it's you, you can add new passkeys and remove the old ones.")}${lead("Until then you still get into your account and your apps with a code by email.")}`,
     panel: `<ol class="steps">
       <li>Sign in with a code by email and say what happened.</li>
-      <li>An operator checks with you that the request is yours, and decides.</li>
-      <li>Sign in with a new code and press Start. You have ${MINUTES} minutes to change your passkeys.</li>
+      <li>An operator checks with you that the request is yours, and gives you a reset code.</li>
+      <li>Sign in with a new code by email and enter the reset code. You then have ${MINUTES} minutes to change your passkeys.</li>
     </ol>
     <a class="btn wide" href="${esc(RECOVER_SIGN_IN)}">Continue with a code by email</a>
     <p class="small">Already approved? Continue here too.</p>
@@ -42,11 +42,11 @@ export const introPage = (ui: Ui) =>
   });
 
 /** Signed in with a code, with passkeys on the account: the request form. */
-export const formPage = (ui: Ui, o: { email: string; csrf: string; declinedAt: number | null; reason?: string; error?: string }) =>
+export const formPage = (ui: Ui, o: { email: string; csrf: string; last: string | null; reason?: string; error?: string }) =>
   split(ui, {
     title: "Ask for a passkey reset",
     heading: "Ask for a passkey reset<em>.</em>",
-    lead: `${lead(`For the account <strong>${esc(o.email)}</strong>. Only ask if none of your passkeys works anymore.`)}${o.declinedAt === null ? "" : lead(`Your last request was declined on ${stamp(o.declinedAt)}.`)}`,
+    lead: `${lead(`For the account <strong>${esc(o.email)}</strong>. Only ask if none of your passkeys works anymore.`)}${o.last ? lead(esc(o.last)) : ""}`,
     panel: `<form class="stack" method="post" action="/recover-me"><input type="hidden" name="_csrf" value="${esc(o.csrf)}">
       <label class="f" for="reason">What happened to your passkeys?</label>
       <textarea id="reason" name="reason" required minlength="${REASON_MIN}" maxlength="${REASON_MAX}" rows="5" aria-describedby="reason-hint${o.error ? " reason-error" : ""}"${o.error ? ` aria-invalid="true" autofocus` : ""}>${esc(o.reason || "")}</textarea>
@@ -73,18 +73,20 @@ export const signInAgainPage = (ui: Ui, o: { expiresAt: number }) =>
   split(ui, {
     title: "Your reset is approved",
     heading: "Your reset is approved<em>.</em>",
-    lead: lead("Sign in once more with a new code by email. Then you can start."),
+    lead: lead("Sign in once more with a new code by email. Then enter the reset code from the operator who checked with you."),
     panel: `<a class="btn wide" href="${esc(RECOVER_SIGN_IN)}">Get a new code</a>
-    <p class="small">You can start until ${stamp(o.expiresAt)}.</p>`,
+    <p class="small">You can start until ${stamp(o.expiresAt)}. No reset code yet? Ask the operator for it. We never send it by email.</p>`,
   });
 
-export const startPage = (ui: Ui, o: { csrf: string; expiresAt: number }) =>
+export const startPage = (ui: Ui, o: { csrf: string; error?: string }) =>
   split(ui, {
     title: "Your reset is approved",
     heading: "Ready when you are<em>.</em>",
-    lead: `${lead(`Once you press Start, you have ${MINUTES} minutes to add new passkeys and remove the old ones.`)}${lead("This works once, and only in this browser.")}`,
+    lead: `${lead(`Enter the reset code from the operator who checked with you. Once you press Start, you have ${MINUTES} minutes to add new passkeys and remove the old ones.`)}${lead("This works once, and only in this browser.")}`,
     panel: `<form class="stack" method="post" action="/recover-me/start"><input type="hidden" name="_csrf" value="${esc(o.csrf)}">
-      <p style="margin:0">Have the device or password manager at hand that should keep your new passkey.</p>
+      <label class="f">Reset code<input class="code" name="code" id="reset-code" required inputmode="numeric" autocomplete="off" maxlength="${CODE_DIGITS + 3}" aria-describedby="reset-code-hint${o.error ? " reset-code-error" : ""}"${o.error ? ` aria-invalid="true" autofocus` : ""}></label>
+      ${o.error ? `<p class="err" id="reset-code-error" role="alert">${esc(o.error)}</p>` : ""}
+      <p class="small" id="reset-code-hint">${CODE_DIGITS} digits. It isn't the code from your email. Have the device or password manager at hand that should keep your new passkey.</p>
       <button class="btn wide" type="submit" data-busy="Starting…">Start my ${MINUTES} minutes</button>
     </form>`,
   });

@@ -398,7 +398,7 @@ export function operatorRoutes() {
     if (!d) return c.notFound();
     const to = `/operator/resets/${encodeURIComponent(d.reset.id)}`;
     const r = await admin(c).approveReset(d.reset.id, (await c.req.parseBody()).confirmed === "1");
-    if (r.ok) return back(c, to, "ok", "Approved. They get an email and have 24 hours to start.");
+    if (r.ok) return back(c, to, "ok", "Approved. Now give them the reset code.");
     if (r.error === "not_found") return c.notFound();
     if (r.error === "not_confirmed") return c.html(resetPage(await base(c, false), d, { errors: [{ field: "confirmed", message: "Confirm with them first that the request is theirs, then tick the box." }] }), 422);
     return back(c, to, r.error === "own_account" ? "err" : "info", r.error === "own_account" ? ownResetNote : closedNote);
@@ -409,7 +409,7 @@ export function operatorRoutes() {
     const to = `/operator/resets/${encodeURIComponent(d.reset.id)}`;
     const end = (await c.req.parseBody()).sessions === "end";
     const r = await admin(c).denyReset(d.reset.id, end);
-    if (r.ok) return back(c, to, "ok", end ? `Declined, and ${plural(r.sessions, "session")} ended.` : "Declined. They get an email.");
+    if (r.ok) return back(c, to, "ok", `${r.takenBack ? "Approval taken back" : "Declined"}${end ? `, and ${plural(r.sessions, "session")} ended.` : ". They get an email."}`);
     if (r.error === "not_found") return c.notFound();
     return back(c, to, r.error === "own_account" ? "err" : "info", r.error === "own_account" ? ownResetNote : closedNote);
   });

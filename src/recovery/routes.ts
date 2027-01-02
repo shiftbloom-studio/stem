@@ -11,8 +11,9 @@ import { ACCOUNT_CSRF, checkCsrfFor, csrfToken } from "../forms";
 import { passkeyAccess } from "../operator/passkeys";
 import { resetRequestedMail, resetWaitingMail, sendMail, type Mail } from "../email";
 import { strengthClaims } from "../strength";
+import { stamp } from "../ui/account/shell";
 import { messagePage } from "../ui/pages";
-import { canStart, decidersFor, latestReset, openWindow, REASON_MAX, REASON_MIN, recoveryOn, requestReset, REQUESTS_PER_DAY, startReset } from "./reset";
+import { canStart, CODE_DIGITS, CODE_TRIES, decidersFor, latestReset, REASON_MAX, REASON_MIN, recoveryOn, requestReset, REQUESTS_PER_DAY, startReset, type Reset } from "./reset";
 import { formPage, introPage, nobodyPage, notNeededPage, signInAgainPage, startPage, waitingPage } from "./page";
 
 type App = { Bindings: Env };
@@ -39,18 +40,25 @@ function send(c: C, mails: Mail[]) {
   for (const m of mails) c.executionCtx.waitUntil(sendMail(c.env, m).catch((e) => console.error("[mail] passkey reset mail failed", e)));
 }
 
+/** How the last request ended, where the person should know before asking again. */
+const lastNote = (r: Reset): string | null =>
+  r.status === "denied" ? `Your last request was declined on ${stamp(r.decidedAt!)}.`
+  : r.status === "blocked" ? `The reset code was wrong ${CODE_TRIES} times, so your last approval ended. You can ask again.`
+  : null;
+
 /** What the person sees, from where their request stands. */
-async function view(c: C, me: Me, form: { reason?: string; error?: string; status?: 422 | 429 } = {}) {
+async function view(c: C, me: Me, form: { reason?: string; error?: string; codeError?: string; status?: 422 | 429 } = {}) {
   const ui = uiOf(c.env);
   const access = await passkeyAccess(c.env, me.db, me);
   if (access.until) return c.redirect("/account/security", 303);
   if (access.allowed) return c.html(notNeededPage(ui, me.method === "passkey" ? "has_access" : "no_passkeys"));
   const csrf = () => csrfToken(c.env, me.sessionId, ACCOUNT_CSRF);
   const r = await latestReset(c.env, me.userId);
-  if (r?.status === "approved") return c.html(canStart(r, me) ? startPage(ui, { csrf: await csrf(), expiresAt: r.expiresAt }) : signInAgainPage(ui, { expiresAt: r.expiresAt }));
+  if (r && canStart(r, me)) return c.html(startPage(ui, { csrf: await csrf(), error: form.codeError }), form.codeError ? 422 : 200);
+  if (r?.status === "approved") return c.html(signInAgainPage(ui, { expiresAt: r.expiresAt }));
   if (r?.status === "pending") return c.html(waitingPage(ui, { email: me.email, createdAt: r.createdAt, expiresAt: r.expiresAt }));
   if (!decidersFor(c.env, me.email).length) return c.html(nobodyPage(ui));
-  return c.html(formPage(ui, { email: me.email, csrf: await csrf(), declinedAt: r?.status === "denied" ? r.decidedAt : null, reason: form.reason, error: form.error }), form.status || 200);
+  return c.html(formPage(ui, { email: me.email, csrf: await csrf(), last: r && lastNote(r), reason: form.reason, error: form.error }), form.status || 200);
 }
 
 export function recoveryRoutes() {
@@ -104,9 +112,14 @@ export function recoveryRoutes() {
   app.post("/start", async (c) => {
     const me = await poster(c);
     if (me instanceof Response) return me;
-    await startReset(c.env, me, ray(c));
+    const raw = (await c.req.parseBody()).code;
+    const code = (typeof raw === "string" ? raw : "").replace(/[\s-]/g, "");
+    // Nothing that could be a code doesn't count as a try.
+    if (!new RegExp(`^[0-9]{${CODE_DIGITS}}$`).test(code)) return view(c, me, { codeError: `Enter the ${CODE_DIGITS} digits of the reset code.` });
+    const r = await startReset(c.env, me, code, ray(c));
+    if (!r.ok && r.error === "wrong") return view(c, me, { codeError: `That isn't the reset code. ${r.left === 1 ? "You have one more try." : `You have ${r.left} more tries.`}` });
     // Started: the Security page, where the passkeys are. Not possible (anymore): the page that says what is.
-    return c.redirect((await openWindow(c.env, me)) ? "/account/security" : "/recover-me", 303);
+    return c.redirect(r.ok ? "/account/security" : "/recover-me", 303);
   });
 
   return app;

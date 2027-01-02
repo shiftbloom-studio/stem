@@ -8,7 +8,7 @@ All notable changes to this project are listed here.
 - With `OPERATORS` set, every account that has a passkey changes its passkeys only from a passkey sign-in. Until now this applied to operator accounts only. A code by email still signs in, and the first passkey is still added after one.
 
 ### Added
-- Passkey resets at `/recover-me` for people who lost every passkey: they sign in with an email code and ask, an operator approves under `/operator` after a fresh passkey sign-in, and they get ten minutes, once and in one browser, to change their passkeys. Requests are part of the data export and are deleted 30 days after they ended.
+- Passkey resets at `/recover-me` for people who lost every passkey: they sign in with an email code and ask, an operator approves under `/operator` after a fresh passkey sign-in and gives them a reset code, and with it they get ten minutes, once and in one browser, to change their passkeys. Operators can take an approval back. Requests are part of the data export and are deleted 30 days after they ended.
 - Apps can look up a person who is only in a stem-wide team: `GET /api/v1/users/:id?stem_wide=true`, or `getUser(id, { stemWide: true })` through the gateway. Without it the lookup works as before.
 
 ### Upgrade notes

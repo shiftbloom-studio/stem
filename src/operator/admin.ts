@@ -7,7 +7,7 @@ import type { Env } from "../env";
 import { createAuth, resourceList, type Exec } from "../auth";
 import { roleNames, isRole } from "../roles";
 import { inviteMail, resetApprovedMail, resetDeniedMail, sendMail, type Mail } from "../email";
-import { decideReset, resetById, waitingResets } from "../recovery/reset";
+import { decideReset, resetById, resetCode, takeBackReset, waitingResets } from "../recovery/reset";
 import { audit, type AuditEntry } from "./audit";
 import { isChecked, type Operator } from "./operators";
 import * as read from "./read";
@@ -240,14 +240,16 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
     // ---------- passkey resets (src/recovery/reset.ts writes the audit row of each decision) ----------
     /** Requests nobody decided about yet, oldest first. */
     resetList: () => waitingResets(env),
-    /** One request with what helps to judge it. `own`: it is about the operator's own account, so someone else decides. */
+    /** One request with what helps to judge it. `own`: it is about the operator's own account, so someone else decides.
+     * `code`: what the person needs to start, once approved. Never for the operator's own account. */
     async resetDetail(id: string) {
       const reset = await resetOf(id);
       const p = reset && (await personOf(reset.userId));
       if (!reset || !p) return null;
       const names = reset.decidedBy ? await read.actorNames(env, [{ actor: reset.decidedBy }]) : null;
+      const own = p.user.id === operator.userId;
       return {
-        reset, own: p.user.id === operator.userId, decidedBy: names?.get(reset.decidedBy!) ?? null,
+        reset, own, code: reset.status === "approved" && !own ? await resetCode(env, reset.id) : null, running: reset.status === "used" && reset.expiresAt > Date.now(), decidedBy: names?.get(reset.decidedBy!) ?? null,
         person: { id: p.user.id, email: p.user.email, name: p.user.name, createdAt: p.user.createdAt },
         passkeys: p.passkeys.map((k) => ({ name: k.name, deviceType: k.deviceType, createdAt: k.createdAt })),
         sessions: p.sessions.map((x) => ({ authMethod: x.authMethod ?? null, createdAt: x.createdAt })),
@@ -267,20 +269,21 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       return { ok: true as const };
     },
 
-    /** Declines. `endSessions` also signs the account out everywhere, for a request that looks like someone else's. */
+    /** Declines, or takes an approval back as long as it is open. `endSessions` also signs the account out everywhere, for a request that looks like someone else's. */
     async denyReset(id: string, endSessions: boolean) {
       const r = await resetOf(id);
       const p = r && (await personOf(r.userId));
       if (!r || !p) return fail("not_found");
       if (r.userId === operator.userId) return fail("own_account");
-      if (!(await decideReset(env, r.id, "denied", operator.userId, ray))) return fail("not_open");
+      const declined = await decideReset(env, r.id, "denied", operator.userId, ray);
+      if (!declined && !(await takeBackReset(env, r.id, operator.userId, ray))) return fail("not_open");
       let sessions = 0;
       if (endSessions === true) {
         sessions = await svc.endAllSessions(auth(), p.user.id);
         await log({ action: "person.sessions.end_all", targetType: "person", targetId: p.user.id, summary: `Ended ${sessions} ${sessions === 1 ? "session" : "sessions"}`, detail: { sessions } });
       }
-      await send(resetDeniedMail(p.user.email, { sessionsEnded: endSessions === true }));
-      return { ok: true as const, sessions };
+      await send(resetDeniedMail(p.user.email, { sessionsEnded: endSessions === true, takenBack: !declined }));
+      return { ok: true as const, sessions, takenBack: !declined };
     },
 
     /** Everything stem holds about the person, as they could download it themselves. */
