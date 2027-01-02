@@ -17,6 +17,10 @@ All notable changes to this project are listed here.
 ### Added
 - Passkey resets at `/recover-me` for people who lost every passkey: they sign in with an email code and ask, an operator approves under `/operator` after a fresh passkey sign-in and gives them a reset code, and with it they get ten minutes, once and in one browser, to change their passkeys. Operators can take an approval back. Requests are part of the data export and are deleted 30 days after they ended.
 - Apps can look up a person who is only in a stem-wide team: `GET /api/v1/users/:id?stem_wide=true`, or `getUser(id, { stemWide: true })` through the gateway. Without it the lookup works as before.
+- Passkeys can be renamed on the Security page of the account.
+
+### Fixed
+- A new passkey is named after where it lives, not after the computer that added it: a security key used on Windows is a "Security key", no longer "Windows". Password managers and Windows Hello go by their own name.
 
 ### Upgrade notes
 - Apply the D1 migration `0011_passkey_reset` before deploying.

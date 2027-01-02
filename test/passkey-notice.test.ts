@@ -3,10 +3,11 @@
 import { describe, it, expect } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
-import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import app from "../src/index";
 import type { Env } from "../src/env";
 import { passkeyAddedMail } from "../src/email";
+import { registration } from "./registration";
 
 const ORIGIN = "https://stem.test";
 const sent: { to: string; subject: string; text: string; html: string }[] = [];
@@ -44,42 +45,9 @@ function browser(env: Env) {
   };
 }
 
-// Just enough CBOR for an attestation object: maps, text, bytes and small integers.
-function cbor(v: unknown): Buffer {
-  const head = (major: number, n: number) => {
-    if (n < 24) return Buffer.from([(major << 5) | n]);
-    if (n < 256) return Buffer.from([(major << 5) | 24, n]);
-    return Buffer.from([(major << 5) | 25, n >> 8, n & 255]);
-  };
-  if (typeof v === "number") return v >= 0 ? head(0, v) : head(1, -1 - v);
-  if (typeof v === "string") { const b = Buffer.from(v); return Buffer.concat([head(3, b.length), b]); }
-  if (v instanceof Uint8Array) { const b = Buffer.from(v); return Buffer.concat([head(2, b.length), b]); }
-  if (v instanceof Map) return Buffer.concat([head(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)])]);
-  throw new Error("cbor: unsupported");
-}
-
 async function addPasskey(f: ReturnType<typeof browser>, name: string) {
   const opts = (await (await f("/api/auth/passkey/generate-register-options")).json()) as { challenge: string; rp: { id: string } };
-  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const jwk = publicKey.export({ format: "jwk" });
-  const cose = cbor(new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x!, "base64url")], [-3, Buffer.from(jwk.y!, "base64url")]]));
-  const credId = randomBytes(16);
-  const authData = Buffer.concat([
-    createHash("sha256").update(opts.rp.id).digest(),
-    Buffer.from([0x45]), // user present, user verified, attested credential data
-    Buffer.alloc(4),
-    Buffer.alloc(16),
-    Buffer.from([0, credId.length]),
-    credId,
-    cose,
-  ]);
-  const attestationObject = cbor(new Map<string, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]));
-  const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.create", challenge: opts.challenge, origin: ORIGIN, crossOrigin: false }));
-  const id = credId.toString("base64url");
-  return f("/api/auth/passkey/verify-registration", {
-    name,
-    response: { id, rawId: id, type: "public-key", clientExtensionResults: {}, authenticatorAttachment: "platform", response: { clientDataJSON: clientDataJSON.toString("base64url"), attestationObject: attestationObject.toString("base64url"), transports: ["internal"] } },
-  });
+  return f("/api/auth/passkey/verify-registration", { name, response: registration(opts, ORIGIN) });
 }
 
 async function signIn(env: Env, email: string) {
