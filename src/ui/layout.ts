@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The look of every page: a light green ground, dark green ink, one family of greens. Amber marks the one thing that
-// waits for the person, red only what failed or can't be undone. The flower is the one place with a gradient.
-// Clash Display for statements, General Sans for everything to read, JetBrains Mono for codes and ids.
+// The look of every page: a near black ground, white ink and a family of calm blues. The light blue marks the one thing
+// that waits for the person, red only what failed or can't be undone. The flower is the one place with a gradient.
+// Outfit for statements, Source Serif 4 for everything to read, JetBrains Mono for codes and ids.
 import { bloomSvg } from "../bloom";
 import { esc } from "./html";
 
@@ -9,12 +9,12 @@ import { esc } from "./html";
 export const SOURCE_URL = "https://github.com/shiftbloom-studio/stem";
 
 export const css = `
-:root{--ink:#11291C;--ink60:#4A5F50;--ink40:rgba(17,41,28,.42);--line:rgba(17,41,28,.17);--edge:#6B8071;--paper:#EDF3E6;--warm:#DFEAD4;--field:#FAFCF7;--act:#1F6B43;--tint:#CDE2BD;--focus:#11291C;
---acc:#F0B43C;--acc-hover:#F7C45C;--on-acc:#241700;--bad:#B01238;--bad-hover:#8C0C2B;--bad-bg:#F7DCDF;--deep:#184730;--rail:#10301F;
---btn:#11291C;--btn-hover:#235A3C;--btn-active:#2F7A50;--btn-off:#D3DEC8;
---display:"Clash Display",ui-sans-serif,system-ui,sans-serif;--sans:"General Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+:root{--ink:#FFFFFF;--ink60:#BDC3CC;--ink40:rgba(255,255,255,.42);--line:rgba(255,255,255,.16);--edge:#639FAB;--paper:#222222;--warm:#2C2C2E;--field:#191919;--act:#639FAB;--tint:#2E4257;--focus:#BBCDE5;
+--acc:#BBCDE5;--acc-hover:#D3DFF0;--on-acc:#222222;--bad:#FF8FA3;--bad-btn:#B01238;--bad-hover:#8C0C2B;--bad-bg:#4A1D27;--deep:#17466F;--rail:#1A1A1A;
+--btn:#1C5D99;--btn-hover:#2470B5;--btn-active:#17466F;--btn-off:#3A3A3D;
+--display:"Outfit",ui-sans-serif,system-ui,sans-serif;--sans:"Source Serif 4",ui-serif,Georgia,serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 --ease:cubic-bezier(.22,1.1,.36,1);--settle:cubic-bezier(.4,0,.2,1)}
-*{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
+:root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans);-webkit-font-smoothing:antialiased}
 ::selection{background:var(--tint)}
 a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em}
@@ -28,9 +28,9 @@ main{flex:1}
 h1,h2{font-family:var(--display);font-weight:600;letter-spacing:-.018em;word-spacing:.07em;line-height:1.06;margin:0;text-wrap:balance}
 h1{font-size:clamp(32px,4.4vw,50px)}h2{font-size:22px;line-height:1.2}
 .lead{font-size:17px;color:var(--ink60);margin:16px 0 0;max-width:32em}
-.btn{appearance:none;border:0;border-radius:999px;background:var(--btn);color:#fff;font:600 15px/1 var(--sans);padding:14px 22px;min-height:44px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn{appearance:none;border:0;border-radius:999px;background:var(--btn);color:#fff;box-shadow:inset 0 0 0 1px var(--edge);font:600 15px/1 var(--sans);padding:14px 22px;min-height:44px;cursor:pointer;transition:background .24s var(--settle),transform .24s var(--ease);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .btn:hover{background:var(--btn-hover)}.btn:active{background:var(--btn-active);transform:scale(.97)}.btn[disabled]{background:var(--btn-off);color:var(--ink60);cursor:default;transform:none}
-.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#fff}.btn.ghost:active{background:var(--ink60);color:#fff}.btn.ghost[disabled]{background:transparent;color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.btn.ghost:hover{background:var(--ink);color:#222222}.btn.ghost:active{background:var(--ink60);color:#222222}.btn.ghost[disabled]{background:transparent;color:var(--ink60);box-shadow:inset 0 0 0 1px var(--ink60)}
 .btn[aria-busy=true]{cursor:progress}.btn.sm{padding:9px 14px;font-size:13px}.btn.wide{width:100%}
 .linkbtn{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em}.linkbtn:hover{text-decoration-thickness:2px}
 .btn:focus-visible,a:focus-visible,button:focus-visible,#resend-check:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
@@ -43,7 +43,7 @@ input.code{font:500 26px/1.2 var(--mono);letter-spacing:.32em;text-align:center}
 label.f{display:grid;gap:6px;font:500 14px/1.3 var(--sans)}
 .panel{background:var(--warm);border-radius:8px;padding:clamp(20px,3vw,32px)}
 .lead+.panel{margin-top:28px}
-.panel.deep{--ink:#E6F0E4;--ink60:#B4CAB7;--focus:#F0B43C;background:var(--deep);color:var(--ink)}
+.panel.deep{--ink:#FFFFFF;--ink60:#D3DFF0;--focus:#BBCDE5;background:var(--deep);color:var(--ink)}
 .panel.deep .ask-h{margin:0;color:var(--acc);font:600 20px/1.2 var(--display);letter-spacing:-.018em;word-spacing:.07em}
 .panel.deep .ask-words{margin:0;font:600 clamp(20px,2.2vw,25px)/1.35 var(--display);letter-spacing:-.01em}
 .stack{display:grid;gap:16px}
@@ -118,10 +118,10 @@ export function footer(lang: "en" | "de", legal: boolean) {
 export function page(o: PageOpts, body: string, right = "") {
   const lang = o.lang || "en";
   const data = Object.entries(o.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
-  const content = `<main>${o.page && o.page !== "landing" && o.page !== "operator" && !o.jsOptional ? NEEDS_JS : ""}${body}${o.clearance ? `<div class="cf-turnstile" data-sitekey="${esc(o.clearance)}" data-action="clearance" data-appearance="interaction-only" data-theme="light" data-size="flexible" style="margin-top:24px"></div>` : ""}</main>${footer(lang, !!o.legal)}`;
+  const content = `<main>${o.page && o.page !== "landing" && o.page !== "operator" && !o.jsOptional ? NEEDS_JS : ""}${body}${o.clearance ? `<div class="cf-turnstile" data-sitekey="${esc(o.clearance)}" data-action="clearance" data-appearance="interaction-only" data-theme="dark" data-size="flexible" style="margin-top:24px"></div>` : ""}</main>${footer(lang, !!o.legal)}`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(o.title)}</title>${o.index ? "" : `<meta name="robots" content="noindex, nofollow">`}${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ""}
-<meta name="theme-color" content="${o.rail ? "#10301F" : "#EDF3E6"}"><meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="${o.rail ? "#1A1A1A" : "#222222"}"><meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/fonts.css"><style>${css}${o.css || ""}</style>
 ${o.page ? `<script src="/assets/app.js" defer></script>` : ""}${o.turnstile || o.clearance ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}${o.head || ""}
 </head><body${o.page ? ` data-page="${esc(o.page)}"` : ""}${data}>${o.before || ""}${o.rail ? `<div class="console"><header class="rail">${BRAND}${o.rail}</header><div class="work">${content}</div></div>` : `<div class="wrap">${topbar(right)}${content}</div>`}</body></html>`;

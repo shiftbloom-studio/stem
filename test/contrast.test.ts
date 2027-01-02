@@ -48,14 +48,14 @@ describe("contrast (WCAG AA)", () => {
     ["error on field", solid("bad"), solid("field")],
     ["what waits for you", solid("on-acc"), solid("acc")],
     ["what waits for you, hover", solid("on-acc"), solid("acc-hover")],
-    ["button that can't be undone", WHITE, solid("bad")],
+    ["button that can't be undone", WHITE, solid("bad-btn")],
     ["button that can't be undone, hover", WHITE, solid("bad-hover")],
     ["button label", WHITE, solid("btn")],
     ["button label, hover", WHITE, solid("btn-hover")],
     ["button label, active", WHITE, solid("btn-active")],
     ["button label, disabled", on("ink60", solid("btn-off")), solid("btn-off")],
-    ["ghost button, hover", WHITE, solid("ink")],
-    ["ghost button, active", WHITE, on("ink60", paper)],
+    ["ghost button, hover", paper, solid("ink")],
+    ["ghost button, active", paper, on("ink60", paper)],
     ["ghost button, disabled", on("ink60", paper), paper],
   ];
   it.each(text)("%s is at least 4.5:1", (_n, fg, bg) => {
@@ -65,8 +65,8 @@ describe("contrast (WCAG AA)", () => {
   const nonText: [string, RGB, RGB][] = [
     ["focus ring on paper", solid("focus"), paper],
     ["focus ring on panel", solid("focus"), solid("warm")],
-    ["button on paper", solid("btn"), paper],
-    ["button on panel", solid("btn"), solid("warm")],
+    ["button outline on paper", solid("edge"), paper],
+    ["button outline on panel", solid("edge"), solid("warm")],
     ["ghost outline on paper", solid("ink"), paper],
     ["input border on field", solid("edge"), solid("field")],
     ["input border on paper", solid("edge"), paper],
@@ -94,11 +94,11 @@ describe("contrast (WCAG AA)", () => {
     ["focus ring in a dark block", at(dark, "focus"), solid("deep"), 3],
     ["side bar", at(dark, "ink"), solid("rail"), 4.5],
     ["side bar, who is signed in", at(rail, "ink60"), solid("rail"), 4.5],
-    ["side bar, current area", at(dark, "ink"), at(dark, "warm"), 4.5],
+    ["side bar, current area", at(dark, "ink"), at(rail, "warm"), 4.5],
   ])("%s is readable", (_n, fg, bg, least) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(least);
   });
-  it("the counts are readable on every shade of green", () => {
+  it("the counts are readable on every shade", () => {
     const shades = [...kitCss.matchAll(/--bg:(#[0-9A-Fa-f]{6});--fg:(#[0-9A-Fa-f]{6})/g)];
     expect(shades.length).toBeGreaterThanOrEqual(9);
     for (const [, bg, fg] of shades) expect(ratio(rgb(fg), rgb(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -117,8 +117,8 @@ describe("contrast (WCAG AA)", () => {
   });
 
   it("wires the ghost button states, the focus ring and the input border to the tokens", () => {
-    expect(css).toMatch(/\.btn\.ghost:hover\{background:var\(--ink\);color:#fff\}/);
-    expect(css).toMatch(/\.btn\.ghost:active\{background:var\(--ink60\);color:#fff\}/);
+    expect(css).toMatch(/\.btn\.ghost:hover\{background:var\(--ink\);color:#222222\}/);
+    expect(css).toMatch(/\.btn\.ghost:active\{background:var\(--ink60\);color:#222222\}/);
     expect(css).toMatch(/\.btn\.ghost\[disabled\]\{background:transparent;color:var\(--ink60\)/);
     expect(css).toMatch(/button:focus-visible,#resend-check:focus-visible\{outline:3px solid var\(--focus\)/);
     expect(css).toMatch(/\.btn\.ghost\[aria-disabled=true\]\{color:var\(--ink60\);box-shadow:inset 0 0 0 1px var\(--ink60\)\}/);

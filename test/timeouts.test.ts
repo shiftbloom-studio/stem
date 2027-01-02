@@ -2,7 +2,6 @@
 // Outbound timeouts: font fetches, and EMAIL.send in the background and in sendMail.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import app from "../src/index";
-import { FALLBACK_CSS } from "../src/assets";
 import { sendMail, codeMail, MAIL_TIMEOUT_MS } from "../src/email";
 import { makeEnv, ctx, pending, ORIGIN } from "./support";
 
@@ -18,39 +17,22 @@ const hanging = () =>
 const noCache = () => vi.stubGlobal("caches", { default: { match: async () => undefined, put: async () => {} } });
 
 describe("fonts", () => {
-  it("answers with system-font fallback CSS within about 3 s when the upstream hangs", async () => {
+  it("writes the stylesheet itself and points every font at stem's own origin", async () => {
     noCache();
-    const f = hanging();
+    const f = vi.fn();
     vi.stubGlobal("fetch", f);
-    const t = Date.now();
     const r = await app.fetch(new Request(`${ORIGIN}/assets/fonts.css`), makeEnv(), ctx as never);
-    const took = Date.now() - t;
-    expect(took).toBeGreaterThanOrEqual(2900);
-    expect(took).toBeLessThan(4500);
-    expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("text/css");
-    expect(r.headers.get("cache-control")).toBe("public, max-age=60");
     const css = await r.text();
-    expect(css).toContain(FALLBACK_CSS);
-    for (const family of ["Clash Display", "General Sans", "JetBrains Mono"]) expect(css).toContain(`font-family:'${family}'`);
-    expect(css).toContain("local('Segoe UI')");
-    expect(f.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
-  }, 10_000);
-
-  it("keeps the live stylesheet for a day when the upstream answers", async () => {
-    noCache();
-    vi.stubGlobal("fetch", async () => new Response("@font-face{font-family:'Clash Display';src:url(https://cdn.fontshare.com/wf/ABC/clash.woff2)}"));
-    const r = await app.fetch(new Request(`${ORIGIN}/assets/fonts.css`), makeEnv(), ctx as never);
-    const css = await r.text();
-    expect(css).toContain("/assets/x?u=");
-    expect(css).not.toContain(FALLBACK_CSS);
-    expect(r.headers.get("cache-control")).toContain("max-age=86400");
+    for (const family of ["Outfit", "Source Serif 4", "JetBrains Mono"]) expect(css).toContain(`font-family:'${family}'`);
+    expect(css).not.toContain("url('https:");
+    expect(f).not.toHaveBeenCalled();
   });
 
   it("answers 502 within about 3 s when a font file hangs", async () => {
     noCache();
     vi.stubGlobal("fetch", hanging());
-    const u = encodeURIComponent("https://cdn.fontshare.com/wf/ABC/clash.woff2");
+    const u = encodeURIComponent("https://cdn.jsdelivr.net/npm/@fontsource/outfit@5/files/outfit-latin-600-normal.woff2");
     const t = Date.now();
     const r = await app.fetch(new Request(`${ORIGIN}/assets/x?u=${u}`), makeEnv(), ctx as never);
     expect(Date.now() - t).toBeLessThan(4500);
