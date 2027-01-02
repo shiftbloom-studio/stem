@@ -6,8 +6,8 @@
   "name": "stem",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // webcrypto_modern_algorithms: ML-DSA in WebCrypto. Better Auth signs and verifies ML-DSA-65 tokens with it
-  // (SIGNING_ALG). Harmless for EdDSA tokens. Without it, ML-DSA signing and key generation fail.
+  // webcrypto_modern_algorithms: ML-DSA in WebCrypto. stem signs and verifies its tokens with it (SIGNING_ALG) and checks
+  // ML-DSA passkeys and mandates. Without it, every sign-in fails.
   "compatibility_flags": ["nodejs_compat", "webcrypto_modern_algorithms"],
   "observability": { "enabled": true, "issues": { "enabled": true } },
 
@@ -30,19 +30,23 @@
     "TURNSTILE_SITE_KEY": "<TURNSTILE_SITE_KEY?>",
     // Apps that take mandates, as JSON (docs/mandates.md). Empty turns mandates off.
     "MANDATE_APPS": "<MANDATE_APPS?>",
-    // App pages that may fetch passes (anonymous quota tokens) for signed-in people, comma separated origins.
+    // App pages that may fetch passes (anonymous quota tokens) for signed-in people, comma separated origins. Passes are
+    // off until PASSES_PER_DAY is set too (docs/passes.md).
     "PASS_ORIGINS": "<PASS_ORIGINS?>",
     // Sealed apps (docs/sealed-apps.md), comma separated app ids. Needs the PAIRWISE_SECRET secret. Empty turns them off.
     "SEALED_APPS": "<SEALED_APPS?>",
     // "true" emails people whenever a passkey is added to their account. Empty turns it off.
     "NOTIFY_NEW_PASSKEY": "<NOTIFY_NEW_PASSKEY?>",
+    // "true" takes ML-DSA passkeys only and turns P-256 ones off. Read docs/signing.md, "Passkeys", first: every operator
+    // needs an ML-DSA passkey that has signed in. Empty takes both.
+    "PQ_PASSKEYS_ONLY": "<PQ_PASSKEYS_ONLY?>",
     // Operator dashboard (/operator): email addresses of the people who may open it, comma separated. Empty turns it off.
     "OPERATORS": "<OPERATORS?>",
     // Admin gateway (docs/admin-gateway.md): app id of the one Worker that may act for signed-in operators through the
     // AdminGateway entrypoint. Needs OPERATORS. Empty turns it off.
     "ADMIN_APP": "<ADMIN_APP?>",
-    // Token signature algorithm: empty or "EdDSA", or "ML-DSA-65". Comma separated: the first signs, the others are
-    // published in the JWKS too (docs/signing.md). Needs the webcrypto_modern_algorithms flag above for ML-DSA.
+    // Token signature algorithm: empty or "ML-DSA-65", or "ML-DSA-87". Comma separated: the first signs, the others are
+    // published in the JWKS too (docs/signing.md). Needs the webcrypto_modern_algorithms flag above.
     "SIGNING_ALG": "<SIGNING_ALG?>"
     // Optional: operator details for /imprint, /impressum, /privacy and /datenschutz (hidden when unset).
     // Set it in the dashboard or your deploy pipeline rather than committing it.

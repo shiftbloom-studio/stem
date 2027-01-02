@@ -23,7 +23,8 @@ const OPTIONAL = {
   NOTIFY_NEW_PASSKEY: "\"true\" emails people whenever a passkey is added to their account",
   OPERATORS: "Email addresses that may open the operator dashboard (/operator), comma separated",
   ADMIN_APP: "App id of the Worker that may use the admin gateway (docs/admin-gateway.md); needs OPERATORS",
-  SIGNING_ALG: "Token signature algorithm: empty/EdDSA or ML-DSA-65; a comma list publishes the others too (first one signs)",
+  PQ_PASSKEYS_ONLY: "\"true\" takes ML-DSA passkeys only and turns P-256 ones off (docs/signing.md, Passkeys)",
+  SIGNING_ALG: "Token signature algorithm: empty/ML-DSA-65 or ML-DSA-87; a comma list publishes the others too (first one signs)",
 };
 
 const example = process.argv.includes("--example");
@@ -55,8 +56,8 @@ if (!/^[a-z0-9.-]+$/i.test(env.STEM_HOSTNAME)) {
 const signing = (env.SIGNING_ALG || "").trim();
 if (signing) {
   const parts = signing.split(",").map((s) => s.trim());
-  if (parts.some((p) => !["EdDSA", "ML-DSA-65"].includes(p)) || new Set(parts).size !== parts.length) {
-    console.error(`SIGNING_ALG must be empty, EdDSA, ML-DSA-65 or a comma list of those without duplicates (got "${signing}"). A wrong value at runtime stops every /api/auth route.`);
+  if (parts.some((p) => !["ML-DSA-65", "ML-DSA-87"].includes(p)) || new Set(parts).size !== parts.length) {
+    console.error(`SIGNING_ALG must be empty, ML-DSA-65, ML-DSA-87 or a comma list of those without duplicates (got "${signing}"). A wrong value at runtime stops every /api/auth route.`);
     process.exit(1);
   }
 }

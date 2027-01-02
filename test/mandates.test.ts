@@ -1,6 +1,6 @@
 // Mandates end to end: an agent asks, the person signs with a passkey, stem countersigns, the agent
 // narrows offline for sub-agents, apps authorize calls, the stop button and the shared budget hold.
-// The passkey is simulated in Node (P-256, same bytes a real authenticator sends).
+// The passkey is simulated in Node (ML-DSA-44, same bytes a real authenticator sends).
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
@@ -95,14 +95,14 @@ type PasskeyAlg = "ES256" | keyof typeof COSE_ML_DSA | "Ed448";
 const cborNeg = (n: number) => Buffer.from([0x38, -1 - n]);
 const cborBytes = (b: Buffer) => Buffer.concat([b.length < 256 ? Buffer.from([0x58, b.length]) : Buffer.from([0x59, b.length >> 8, b.length & 0xff]), b]);
 
-/** A platform authenticator in Node, stored on the account like Better Auth stores it. P-256 by default; ML-DSA as Chrome
- * makes it when the server offers ML-DSA first ({1: 7, 3: -48, -1: pub}); Ed448 as a key type stem doesn't take. */
+/** A platform authenticator in Node, stored on the account like Better Auth stores it. ML-DSA-44 by default, as Chrome
+ * makes it when the server offers ML-DSA first ({1: 7, 3: -48, -1: pub}); P-256 and Ed448 as keys mandates don't take. */
 class Passkey {
   id = b64u(randomBytes(16));
   counter = 0;
   key: KeyObject;
   cose: Buffer;
-  constructor(public uv = true, public alg: PasskeyAlg = "ES256") {
+  constructor(public uv = true, public alg: PasskeyAlg = "ML-DSA-44") {
     if (alg === "ES256") {
       const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
       this.key = privateKey;
@@ -148,7 +148,7 @@ async function approvedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<
   expect(ok.status).toBe(200);
   const c = (await (await agentPost(env, "/api/auth/mandates/collect", { request_id: req.request_id })).json()) as { status: string; mandate: string };
   expect(c.status).toBe("approved");
-  // mandates.mldsa.test.ts runs this whole file with the root signed by ML-DSA-65.
+  // mandates.mldsa87.test.ts runs this whole file with the root signed by ML-DSA-87.
   if (process.env.STEM_TEST_SIGNING_ALG) expect(decodeProtectedHeader(c.mandate).alg).toBe(process.env.STEM_TEST_SIGNING_ALG.split(",")[0]);
   return { chain: [c.mandate], key: agent, id: decodeJwt(c.mandate).jti as string };
 }
@@ -177,7 +177,7 @@ async function confirmRequest(b: Browser, pk: Passkey, requestId: string) {
 }
 
 /** The whole new path: create, device request by the tool, confirm with the passkey, the tool's poll returns the root. */
-async function assignedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<string, unknown> = {}, alg = "EdDSA") {
+async function assignedMandate(env: Env, b: Browser, pk: Passkey, terms: Record<string, unknown> = {}, alg = "ML-DSA-65") {
   const id = await createDraft(b, terms);
   const ask = await assignMandate(ORIGIN, id, { alg, fetch: agentFetch(env), sleep: noSleep });
   const d = await draftOf(b, id);
@@ -456,25 +456,33 @@ describe("mandates: what stem takes from an app and from an agent", () => {
     expect(under.status).toBe(403);
   });
 
-  it("keeps only the public members of the agent's key, and takes Ed25519 and P-256 keys", async () => {
+  it("keeps only the public members of the agent's key, and takes ML-DSA keys only", async () => {
     const agent = await newKey();
     const request = await new SignJWT({ authorization_details: ROOT_RIGHTS, purpose: "x" })
-      .setProtectedHeader({ alg: "EdDSA", typ: "mandate-request+jwt", jwk: { ...agent.pub, kid: "mine", use: "sig", note: "n".repeat(2000) } as never })
+      .setProtectedHeader({ alg: "ML-DSA-65", typ: "mandate-request+jwt", jwk: { ...agent.pub, kid: "mine", use: "sig", note: "n".repeat(2000) } as never })
       .setIssuedAt()
-      .sign(await importJWK(agent.priv, "EdDSA"));
+      .sign(await importJWK(agent.priv, "ML-DSA-65"));
     const r = await agentPost(env, "/api/auth/mandates/request", { request });
     expect(r.status).toBe(200);
     const { request_id } = (await r.json()) as { request_id: string };
     const row = (env.DB as unknown as DatabaseSync).prepare(`select agentJwk from mandateRequest where id = ?`).get(request_id) as { agentJwk: string };
-    expect(JSON.parse(row.agentJwk)).toEqual({ kty: "OKP", crv: "Ed25519", x: agent.pub.x });
+    expect(JSON.parse(row.agentJwk)).toEqual({ kty: "AKP", alg: "ML-DSA-65", pub: agent.pub.pub });
 
-    const { publicKey, privateKey } = await generateKeyPair("ES256", { extractable: true });
-    const ec = await exportJWK(publicKey);
-    const p256 = await new SignJWT({ authorization_details: ROOT_RIGHTS, purpose: "x" }).setProtectedHeader({ alg: "ES256", typ: "mandate-request+jwt", jwk: { ...ec, kid: "mine" } as never }).setIssuedAt().sign(privateKey);
-    const r2 = await agentPost(env, "/api/auth/mandates/request", { request: p256 });
-    expect(r2.status).toBe(200);
-    const row2 = (env.DB as unknown as DatabaseSync).prepare(`select agentJwk from mandateRequest where id = ?`).get(((await r2.json()) as { request_id: string }).request_id) as { agentJwk: string };
-    expect(JSON.parse(row2.agentJwk)).toEqual({ kty: "EC", crv: "P-256", x: ec.x, y: ec.y });
+    // The largest key fits, with the most rights a request can name.
+    const big = await newKey("ML-DSA-87");
+    const many: Right[] = Array.from({ length: 16 }, (_, n) => ({ ...ROOT_RIGHTS[0], path_prefix: `screens/project-${n}/` }));
+    expect((await agentPost(env, "/api/auth/mandates/request", { request: await requestJwt(big, { authorization_details: many, purpose: "x" }) })).status).toBe(200);
+
+    for (const alg of ["EdDSA", "ES256"]) {
+      const { publicKey, privateKey } = await generateKeyPair(alg, { extractable: true });
+      const classical = await new SignJWT({ authorization_details: ROOT_RIGHTS, purpose: "x" }).setProtectedHeader({ alg, typ: "mandate-request+jwt", jwk: await exportJWK(publicKey) }).setIssuedAt().sign(privateKey);
+      expect((await agentPost(env, "/api/auth/mandates/request", { request: classical })).status).toBe(400);
+      const url = `${ORIGIN}/api/auth/mandates/device`;
+      const dpopJwt = await new SignJWT({ htm: "POST", htu: url }).setProtectedHeader({ alg, typ: "dpop+jwt", jwk: await exportJWK(publicKey) }).setIssuedAt().setJti(crypto.randomUUID()).sign(privateKey);
+      const device = await agentFetch(env)(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", dpop: dpopJwt }, body: new URLSearchParams({ client_id: "stem-agent", authorization_details: JSON.stringify([{ type: "stem_mandate", identifier: crypto.randomUUID() }]) }).toString() });
+      expect(device.status).toBe(400);
+      expect(((await device.json()) as { error: string }).error).toBe("invalid_dpop_proof");
+    }
   });
 
   it("keeps a stop that arrives before the object is opened", async () => {
@@ -541,18 +549,17 @@ describe("mandates: asking whether one still stands", () => {
 
 describe("mandates: the verifier on its own", () => {
   // A stem of our own, to forge what a stolen signing key could produce.
-  async function setup(uv = true) {
-    const stem = await generateKeyPair("EdDSA", { extractable: true });
-    const jwk = { ...(await exportJWK(stem.publicKey)), kid: "k1", alg: "EdDSA" };
+  async function setup({ uv = true, passkey = "ML-DSA-44" as PasskeyAlg, rootAlg = "ML-DSA-65", holder = undefined as JWK | undefined } = {}) {
+    const stem = await generateKeyPair(rootAlg, { extractable: true });
+    const jwk = { ...(await exportJWK(stem.publicKey)), kid: "k1", alg: rootAlg };
     const jwks: JSONWebKeySet = { keys: [jwk] };
     const agent = await newKey();
-    const pk = new Passkey(uv);
+    const pk = new Passkey(uv, passkey);
     const now = Math.floor(Date.now() / 1000);
-    const core = { iss: ORIGIN, sub: "u1", aud: [DROP], jti: crypto.randomUUID(), iat: now, exp: now + 3600, cnf: { jwk: agent.pub }, authorization_details: ROOT_RIGHTS, del_depth: 0, del_max_depth: 1, purpose: "p" };
+    const core = { iss: ORIGIN, sub: "u1", aud: [DROP], jti: crypto.randomUUID(), iat: now, exp: now + 3600, cnf: { jwk: holder ?? agent.pub }, authorization_details: ROOT_RIGHTS, del_depth: 0, del_max_depth: 1, purpose: "p" };
     const a = pk.assert(await rootChallenge(core));
-    const jwkPk = (await import("node:crypto")).createPublicKey(pk.key).export({ format: "jwk" });
-    const hp = { id: pk.id, jwk: { kty: "EC", crv: "P-256", x: jwkPk.x, y: jwkPk.y }, ...a.response };
-    const signRoot = (payload: object) => new SignJWT(payload as never).setProtectedHeader({ alg: "EdDSA", typ: "mandate+jwt", kid: "k1" }).sign(stem.privateKey);
+    const hp = { id: pk.id, jwk: coseToJwk(pk.cose.toString("base64")), ...a.response };
+    const signRoot = (payload: object) => new SignJWT(payload as never).setProtectedHeader({ alg: rootAlg, typ: "mandate+jwt", kid: "k1" }).sign(stem.privateKey);
     return { jwks, agent, core, hp, signRoot };
   }
   const url = `${DROP}/api/upload`;
@@ -567,17 +574,41 @@ describe("mandates: the verifier on its own", () => {
     // Another issuer's key, or a root without its human proof.
     const noHp = { chain: [await s.signRoot(s.core)], key: s.agent };
     await expect(verifyMandate(noHp.chain, await proof(noHp, "POST", url), { jwks: s.jwks, issuer: ORIGIN, method: "POST", url })).rejects.toBeInstanceOf(MandateError);
-    const other = await generateKeyPair("EdDSA", { extractable: true });
-    await expect(verifyMandate(good.chain, await proof(good, "POST", url), { jwks: { keys: [{ ...(await exportJWK(other.publicKey)), kid: "k1", alg: "EdDSA" }] }, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_chain" });
+    const other = await generateKeyPair("ML-DSA-65", { extractable: true });
+    await expect(verifyMandate(good.chain, await proof(good, "POST", url), { jwks: { keys: [{ ...(await exportJWK(other.publicKey)), kid: "k1", alg: "ML-DSA-65" }] }, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_chain" });
     // Too old a proof.
     const later = Math.floor(Date.now() / 1000) + 200;
     await expect(verifyMandate(good.chain, await proof(good, "POST", url), { jwks: s.jwks, issuer: ORIGIN, method: "POST", url, now: later })).rejects.toMatchObject({ code: "invalid_pop" });
   });
 
   it("refuses a passkey assertion without user verification", async () => {
-    const s = await setup(false);
+    const s = await setup({ uv: false });
     const w = { chain: [await s.signRoot({ ...s.core, hp: s.hp })], key: s.agent };
     await expect(verifyMandate(w.chain, await proof(w, "POST", url), { jwks: s.jwks, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_human_proof", message: "user was not verified" });
+  });
+
+  it("takes ML-DSA only: a classical root, passkey, hop or proof is refused although its signature is right", async () => {
+    const at = { issuer: ORIGIN, method: "POST", url };
+    for (const rootAlg of ["EdDSA", "ES256", "ML-DSA-44"]) {
+      const s = await setup({ rootAlg });
+      const w = { chain: [await s.signRoot({ ...s.core, hp: s.hp })], key: s.agent };
+      await expect(verifyMandate(w.chain, await proof(w, "POST", url), { jwks: s.jwks, ...at })).rejects.toMatchObject({ code: "invalid_chain" });
+    }
+    const es = await setup({ passkey: "ES256" });
+    const signed = { chain: [await es.signRoot({ ...es.core, hp: es.hp })], key: es.agent };
+    await expect(verifyMandate(signed.chain, await proof(signed, "POST", url), { jwks: es.jwks, ...at })).rejects.toMatchObject({ code: "invalid_human_proof", message: "unsupported passkey type" });
+    // A root handed to an Ed25519 or P-256 key before: neither its proofs nor its hops count any more.
+    for (const alg of ["EdDSA", "ES256"]) {
+      const old = await generateKeyPair(alg, { extractable: true });
+      const s = await setup({ holder: await exportJWK(old.publicKey) });
+      const root = await s.signRoot({ ...s.core, hp: s.hp });
+      const hash = (t: string) => b64u(createHash("sha256").update(t).digest());
+      const pop = (key: Parameters<SignJWT["sign"]>[0], a: string, last: string) => new SignJWT({ htm: "POST", htu: url, ath: hash(last) }).setProtectedHeader({ alg: a, typ: "mandate-pop+jwt" }).setIssuedAt().setJti(crypto.randomUUID()).sign(key);
+      await expect(verifyMandate([root], await pop(old.privateKey, alg, root), { jwks: s.jwks, ...at })).rejects.toMatchObject({ code: "invalid_pop" });
+      const helper = await newKey();
+      const hop = await new SignJWT({ par_hash: hash(root), cnf: { jwk: helper.pub }, authorization_details: ROOT_RIGHTS, del_depth: 1 } as never).setProtectedHeader({ alg, typ: "mandate+jwt" }).setIssuedAt().setExpirationTime("10m").sign(old.privateKey);
+      await expect(verifyMandate([root, hop], await pop((await importJWK(helper.priv, "ML-DSA-65")) as CryptoKey, "ML-DSA-65", hop), { jwks: s.jwks, ...at })).rejects.toMatchObject({ code: "invalid_chain" });
+    }
   });
 
   it("canonicalizes like RFC 8785 and checks narrowing", () => {
@@ -656,15 +687,21 @@ describe("mandates: ML-DSA passkeys", () => {
     const only = await c.json("/api/auth/mandates/prepare", { request_id: id });
     expect(only.status).toBe(400);
     expect(((await only.json()) as { code: string }).code).toBe("UNSUPPORTED_PASSKEY");
-    // With a usable passkey next to it, only that one is offered, and signing with the other is a 400, not a 500.
-    const es = new Passkey();
+    // P-256 is as unusable here, whatever PQ_PASSKEYS_ONLY says about signing in with it.
+    const es = new Passkey(true, "ES256");
     es.enrol(env, user.id);
+    expect((await c.json("/api/auth/mandates/prepare", { request_id: id })).status).toBe(400);
+    // With a usable passkey next to them, only that one is offered, and signing with another is a 400, not a 500.
+    const usable = new Passkey();
+    usable.enrol(env, user.id);
     const prep = await c.json("/api/auth/mandates/prepare", { request_id: id });
     const p = (await prep.json()) as { publicKey: { challenge: string; allowCredentials: { id: string }[] } };
-    expect(p.publicKey.allowCredentials.map((x) => x.id)).toEqual([es.id]);
-    const r = await c.json("/api/auth/mandates/approve", { request_id: id, response: ed448.assert(p.publicKey.challenge) });
-    expect(r.status).toBe(400);
-    expect(await r.json()).toMatchObject({ code: "UNSUPPORTED_PASSKEY", message: "This passkey can't sign mandates yet. Use another passkey." });
+    expect(p.publicKey.allowCredentials.map((x) => x.id)).toEqual([usable.id]);
+    for (const other of [ed448, es]) {
+      const r = await c.json("/api/auth/mandates/approve", { request_id: id, response: other.assert(p.publicKey.challenge) });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({ code: "UNSUPPORTED_PASSKEY", message: "This passkey can't sign mandates. Use a post-quantum (ML-DSA) passkey." });
+    }
   });
 
   it("refuses ML-DSA passkeys in prepare and the gateway where the runtime has no ML-DSA-44", async () => {
@@ -695,76 +732,51 @@ describe("mandates: size of a full chain", () => {
   const env = makeEnv();
   const b = new Browser(env);
   const pk = new Passkey();
-  const pq = new Passkey(true, "ML-DSA-44");
-  const measure = async (rights: Right[], key: Passkey = pk) => {
-    const root = await approvedMandate(env, b, key, { authorization_details: rights, del_max_depth: MAX_DEPTH });
-    let wallet = { chain: [...root.chain], key: root.key };
-    for (let i = 0; i < MAX_DEPTH; i++) {
-      const next = await newKey();
-      wallet = { chain: [...wallet.chain, await derive(wallet, { holder: next.pub, rights, ttl: 600 })], key: next };
-    }
+
+  it("measures the root alone, one hop and four hops, all of them far below the 128 KB of headers Workers take", async () => {
+    pk.enrol(env, (await signIn(b, "ada@example.com")).id);
     const url = `${DROP}/api/upload`;
-    const h = await headers(wallet, "POST", url);
-    // Straight to the verifier with this stem's JWKS: the gateway caches one JWKS per isolate, shared with the describes above.
-    const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
-    const v = await verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url });
-    expect(v.depth).toBe(MAX_DEPTH);
     const n = (t: string) => Buffer.byteLength(t);
-    const alone = await headers(root, "POST", url);
-    return { tokens: wallet.chain.length, root: n(wallet.chain[0]), hop: n(wallet.chain[1]), authorization: n(h.authorization), pop: n(h["mandate-pop"]), headers: n(h.authorization) + n(h["mandate-pop"]), rootAloneAuthorization: n(alone.authorization), rootAloneHeaders: n(alone.authorization) + n(alone["mandate-pop"]) };
-  };
-
-  it("fits Node's 16 KB header limit at the deepest level", async () => {
-    const user = await signIn(b, "ada@example.com");
-    pk.enrol(env, user.id);
-    pq.enrol(env, user.id);
-    const many: Right[] = Array.from({ length: 16 }, (_, i) => ({ type: "stem_mandate", locations: [DROP], actions: ["upload", "list", "delete"], path_prefix: `screens/project-${i}/`, max_bytes: 50_000_000 }));
-    const result = { alg: process.env.STEM_TEST_SIGNING_ALG || "EdDSA", typical: await measure(ROOT_RIGHTS), sixteenRights: await measure(many), mlDsa44Passkey: await measure(ROOT_RIGHTS, pq) };
-    console.log("[mandate chain sizes]", JSON.stringify(result));
-    expect(result.typical.tokens).toBe(MAX_DEPTH + 1);
-    expect(result.typical.headers).toBeLessThan(16_384);
-    expect(result.mlDsa44Passkey.headers).toBeLessThan(16_384);
-  });
-
-  // The same chains with ML-DSA-65 agent keys, handed over through the device flow: every hop and every proof is ML-DSA-65.
-  it("measures ML-DSA-65 agent keys: root alone, one hop, four hops", async () => {
-    const measurePq = async (key: Passkey) => {
-      const root = await assignedMandate(env, b, key, { authorization_details: ROOT_RIGHTS, del_max_depth: MAX_DEPTH }, "ML-DSA-65");
-      const url = `${DROP}/api/upload`;
-      const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
-      const n = (t: string) => Buffer.byteLength(t);
-      const sizes = (h: { authorization: string; "mandate-pop": string }) => ({ authorization: n(h.authorization), pop: n(h["mandate-pop"]), headers: n(h.authorization) + n(h["mandate-pop"]) });
+    const sizes = (h: { authorization: string; "mandate-pop": string }) => ({ authorization: n(h.authorization), pop: n(h["mandate-pop"]), headers: n(h.authorization) + n(h["mandate-pop"]) });
+    const measure = async (rights: Right[], alg: string) => {
+      const root = await assignedMandate(env, b, pk, { authorization_details: rights, del_max_depth: MAX_DEPTH }, alg);
       let wallet = { chain: [...root.chain], key: root.key };
-      const alone = sizes(await headers(wallet, "POST", url));
-      let oneHop = alone;
+      const rootAlone = sizes(await headers(wallet, "POST", url));
+      let rootPlusOneHop = rootAlone;
       for (let i = 0; i < MAX_DEPTH; i++) {
-        const next = await newKey("ML-DSA-65");
-        wallet = { chain: [...wallet.chain, await derive(wallet, { holder: next.pub, rights: ROOT_RIGHTS, ttl: 600 })], key: next };
-        if (i === 0) oneHop = sizes(await headers(wallet, "POST", url));
+        const next = await newKey(alg);
+        wallet = { chain: [...wallet.chain, await derive(wallet, { holder: next.pub, rights, ttl: 600 })], key: next };
+        if (i === 0) rootPlusOneHop = sizes(await headers(wallet, "POST", url));
       }
       const h = await headers(wallet, "POST", url);
+      // Straight to the verifier with this stem's JWKS: the gateway caches one JWKS per isolate, shared with the describes above.
+      const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
       expect((await verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url })).depth).toBe(MAX_DEPTH);
-      return { root: n(root.chain[0]), hop: n(wallet.chain[1]), rootAlone: alone, rootPlusOneHop: oneHop, rootPlusFourHops: sizes(h) };
+      return { root: n(root.chain[0]), hop: n(wallet.chain[1]), rootAlone, rootPlusOneHop, rootPlusFourHops: sizes(h) };
     };
-    const result = { alg: process.env.STEM_TEST_SIGNING_ALG || "EdDSA", agentKey: "ML-DSA-65", es256Passkey: await measurePq(pk), mlDsa44Passkey: await measurePq(pq) };
-    console.log("[mandate chain sizes, ML-DSA-65 agent keys]", JSON.stringify(result));
-    // Workers take 128 KB of headers; Node's 16 KB and the common 8 KB per line are in docs/mandates.md.
-    expect(result.mlDsa44Passkey.rootPlusFourHops.headers).toBeLessThan(128 * 1024);
+    const many: Right[] = Array.from({ length: 16 }, (_, i) => ({ type: "stem_mandate", locations: [DROP], actions: ["upload", "list", "delete"], path_prefix: `screens/project-${i}/`, max_bytes: 50_000_000 }));
+    const result = {
+      alg: process.env.STEM_TEST_SIGNING_ALG || "ML-DSA-65", passkey: pk.alg,
+      agent44: await measure(ROOT_RIGHTS, "ML-DSA-44"), agent65: await measure(ROOT_RIGHTS, "ML-DSA-65"), agent87: await measure(ROOT_RIGHTS, "ML-DSA-87"),
+      agent65SixteenRights: await measure(many, "ML-DSA-65"),
+    };
+    console.log("[mandate chain sizes]", JSON.stringify(result));
+    for (const m of [result.agent44, result.agent65, result.agent87, result.agent65SixteenRights]) expect(m.rootPlusFourHops.headers).toBeLessThan(128 * 1024);
   });
 });
 
-describe("mandates: first call after a switch to ML-DSA-65", () => {
-  it("signs the root with ML-DSA-65 although an EdDSA key is the only live one", async () => {
-    const env = makeEnv({ SIGNING_ALG: "EdDSA" });
+describe("mandates: first call after a switch of the signer", () => {
+  it("signs the root with ML-DSA-87 although an ML-DSA-65 key is the only live one", async () => {
+    const env = makeEnv({ SIGNING_ALG: "ML-DSA-65" });
     const b = new Browser(env);
     const pk = new Passkey();
     pk.enrol(env, (await signIn(b, "ada@example.com")).id);
-    await b.fetch("/api/auth/jwks"); // the EdDSA key exists
-    const switched = { ...env, SIGNING_ALG: "ML-DSA-65" };
+    await b.fetch("/api/auth/jwks"); // the ML-DSA-65 key exists
+    const switched = { ...env, SIGNING_ALG: "ML-DSA-87" };
     const sb = new Browser(switched);
     sb.cookies = b.cookies;
     const root = await approvedMandate(switched, sb, pk);
-    expect(decodeProtectedHeader(root.chain[0]).alg).toBe("ML-DSA-65");
+    expect(decodeProtectedHeader(root.chain[0]).alg).toBe("ML-DSA-87");
   });
 });
 
@@ -784,7 +796,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     vi.useRealTimers();
   });
 
-  for (const alg of ["EdDSA", "ML-DSA-65"]) {
+  for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]) {
     it(`hands the mandate to one ${alg} key: create, device request, confirm, token, authorize`, async () => {
       const id = await createDraft(b, { budget: { calls: 10 } });
       expect((await draftOf(b, id)).state).toBe("open");
@@ -836,9 +848,9 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
       // The person's views.
       expect(await draftOf(b, id)).toMatchObject({ state: "assigned", mandate_id: id });
       const detail = (await (await b.fetch(`/api/auth/mandates/detail?id=${id}`)).json()) as Record<string, unknown>;
-      expect(detail).toMatchObject({ kind: "mandate", id, name: "Screenshot bot", state: "active", budget: { calls: 10 }, agent: { thumbprint: d.asking!.thumbprint, words: d.asking!.words, alg, country: "DE" }, passkey: { alg: "ES256" } });
+      expect(detail).toMatchObject({ kind: "mandate", id, name: "Screenshot bot", state: "active", budget: { calls: 10 }, agent: { thumbprint: d.asking!.thumbprint, words: d.asking!.words, alg, country: "DE" }, passkey: { alg: "ML-DSA-44" } });
       const list = (await (await b.fetch("/api/auth/mandates/list")).json()) as { id: string; kind: string; state: string; algs: unknown }[];
-      expect(list.find((m) => m.id === id)).toMatchObject({ kind: "mandate", state: "active", algs: { agent: alg, passkey: "ES256" } });
+      expect(list.find((m) => m.id === id)).toMatchObject({ kind: "mandate", state: "active", algs: { agent: alg, passkey: "ML-DSA-44" } });
       // Nothing went into the OAuth token tables.
       const db = env.DB as unknown as DatabaseSync;
       expect((db.prepare(`select count(*) as n from "oauthAccessToken"`).get() as { n: number }).n).toBe(0);
@@ -847,7 +859,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
 
   it("gives nothing to another key polling with the device code", async () => {
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     const thief = await newKey();
     expect(await poll(env, ask.device_code, thief)).toMatchObject({ status: 400, body: { error: "invalid_dpop_proof" } });
     expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
@@ -864,8 +876,8 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
 
   it("holds one pending request per mandate: another key is refused, the same key replaces its own", async () => {
     const id = await createDraft(b);
-    const first = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
-    await expect(assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_BUSY" });
+    const first = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
+    await expect(assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_BUSY" });
     // The same key again: a new code, and the first one stops working.
     const second = await assignMandate(ORIGIN, id, { key: first.key, fetch: agentFetch(env), sleep: noSleep });
     expect(second.device_code).not.toBe(first.device_code);
@@ -874,26 +886,26 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect((await poll(env, second.device_code, first.key)).body.error).toBe("authorization_pending");
     expect((await poll(env, second.device_code, first.key)).body.error).toBe("slow_down");
     // Two other keys at once: still nobody else gets in.
-    const both = await Promise.allSettled([0, 1].map(() => assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })));
+    const both = await Promise.allSettled([0, 1].map(() => assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep })));
     expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
     // "Not my agent" frees the slot and tells the agent.
     expect((await b.json("/api/auth/mandates/deny", { request_id: (await draftOf(b, id)).asking!.request_id })).status).toBe(200);
     expect((await poll(env, second.device_code, first.key)).body.error).toBe("access_denied");
     expect((await draftOf(b, id)).state).toBe("open");
-    const other = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const other = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     expect(other.user_code).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
   });
 
   it("two keys asking at the same moment: one gets a code, the other MANDATE_BUSY", async () => {
     const id = await createDraft(b);
-    const both = await Promise.allSettled([0, 1].map(() => assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })));
+    const both = await Promise.allSettled([0, 1].map(() => assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep })));
     expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: { code: "MANDATE_BUSY" } });
   });
 
   it("two approvals at once give one root", async () => {
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     const requestId = (await draftOf(b, id)).asking!.request_id;
     const prep = (await (await b.json("/api/auth/mandates/prepare", { request_id: requestId })).json()) as { publicKey: { challenge: string } };
     const objects = (env.MANDATE as unknown as { objects: Map<string, MandateState> }).objects;
@@ -907,14 +919,14 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect((db.prepare(`select count(*) as n from "mandate" where "id" = ?`).get(id) as { n: number }).n).toBe(1);
     expect((await ask.wait()).mandate_id).toBe(id);
     // Assigned is assigned: no further flow.
-    await expect(assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_ASSIGNED" });
+    await expect(assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep })).rejects.toMatchObject({ code: "MANDATE_ASSIGNED" });
   });
 
   it("never hands a written mandate out through the old collect endpoint, by request id alone", async () => {
     // The create endpoint allows 20 a minute per address, and this file's tests share one: start a new minute.
     vi.useFakeTimers({ now: Date.now() + 120_000, toFake: ["Date"] });
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     const requestId = (await draftOf(b, id)).asking!.request_id;
     const collect = async () => (await (await agentPost(env, "/api/auth/mandates/collect", { request_id: requestId })).json()) as Record<string, unknown>;
     // Waiting, and approved: the answer is the same, and it carries no root.
@@ -941,13 +953,13 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect(data.mandates).toHaveLength(1);
     expect(data.mandates[0]).toMatchObject({
       id: w.id, name: "Screenshot bot", purpose: "Publish tonight's screenshots", state: "active", rights: ROOT_RIGHTS, budget: { calls: 5 },
-      agent_key_alg: "EdDSA", assigned_from_country: "DE", agent_key_thumbprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      agent_key_alg: "ML-DSA-65", assigned_from_country: "DE", agent_key_thumbprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(data.mandates_not_handed_over).toHaveLength(1);
     expect(data.mandates_not_handed_over[0]).toMatchObject({ id: waiting, name: "Night run", state: "open", lifetime_seconds: 3600, helper_levels: 2 });
     // Nothing that works as a credential: no root token, no private key, no public key of the agent.
     expect(text).not.toContain(w.chain[0]);
-    expect(text).not.toContain(w.key.priv.d as string);
+    expect(text).not.toContain((w.key.priv as { priv: string }).priv);
     expect(text).not.toContain('"jwk"');
     // Another person's export holds none of it.
     const other = JSON.parse(await (await b.fetch("/api/auth/stem/export")).text()) as { mandates: { id: string }[] };
@@ -960,7 +972,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
 
   it("a failure while handing over is not 'already assigned': nothing is taken, and confirming again works", async () => {
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     const requestId = (await draftOf(b, id)).asking!.request_id;
     const db = env.DB as unknown as DatabaseSync;
     const rows = () => (db.prepare(`select count(*) as n from "mandate" where "id" = ?`).get(id) as { n: number }).n;
@@ -995,7 +1007,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
 
   it("hands the root out once: a poll within a minute gets it again, a later one is expired", async () => {
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
     const first = await poll(env, ask.device_code, ask.key);
     expect(first.status).toBe(200);
@@ -1014,17 +1026,17 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
   it("keeps the country out of the audit row for an ask: the owner sees it, operators do not need it", async () => {
     vi.useFakeTimers({ now: Date.now() + 360_000, toFake: ["Date"] }); // a new minute for the create limit
     const id = await createDraft(b);
-    await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     const db = env.DB as unknown as DatabaseSync;
     const row = db.prepare(`select "detail" from "auditLog" where "action" = 'mandate.ask' and "targetId" = ?`).get(id) as { detail: string };
-    expect(JSON.parse(row.detail)).toEqual({ thumbprint: expect.any(String), alg: "EdDSA" });
+    expect(JSON.parse(row.detail)).toEqual({ thumbprint: expect.any(String), alg: "ML-DSA-65" });
     // The owner still sees it on the request.
     expect((await draftOf(b, id)).asking).toMatchObject({ country: "DE" });
   });
 
   it("answers 404 to everyone but the mandate's owner", async () => {
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "EdDSA", fetch: agentFetch(env), sleep: noSleep });
+    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-65", fetch: agentFetch(env), sleep: noSleep });
     const requestId = (await draftOf(b, id)).asking!.request_id;
     const eve = new Browser(env);
     const evePk = new Passkey();
@@ -1043,7 +1055,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
   });
 
   it("refuses new flows for discarded, lapsed, locked and unknown mandates, and validates what the agent sends", async () => {
-    const flow = (id: string, o: { alg?: string; key?: unknown } = { alg: "EdDSA" }) => assignMandate(ORIGIN, id, { ...o, fetch: agentFetch(env), sleep: noSleep });
+    const flow = (id: string, o: { alg?: string; key?: unknown } = { alg: "ML-DSA-65" }) => assignMandate(ORIGIN, id, { ...o, fetch: agentFetch(env), sleep: noSleep });
     // Discarded: the pending request dies with it.
     const gone = await createDraft(b);
     const ask = await flow(gone);
@@ -1115,7 +1127,9 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
 
   it("fails closed on a runtime without ML-DSA: the device request and the verifier refuse such keys", async () => {
     const id = await createDraft(b);
-    const ask = await assignMandate(ORIGIN, id, { alg: "ML-DSA-44", fetch: agentFetch(env), sleep: noSleep });
+    // An algorithm only the agent uses: not the passkey's and not the one stem signs with in this run.
+    const alg = process.env.STEM_TEST_SIGNING_ALG === "ML-DSA-87" ? "ML-DSA-65" : "ML-DSA-87";
+    const ask = await assignMandate(ORIGIN, id, { alg, fetch: agentFetch(env), sleep: noSleep });
     expect((await confirmRequest(b, pk, (await draftOf(b, id)).asking!.request_id)).status).toBe(200);
     const wallet = await ask.wait();
     // Everything the agent signs is made first: the agent's own runtime may still have ML-DSA.
@@ -1127,7 +1141,7 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     const jwks = (await (await b.fetch("/api/auth/jwks")).json()) as JSONWebKeySet;
     const importKey = crypto.subtle.importKey.bind(crypto.subtle);
     vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...args: Parameters<SubtleCrypto["importKey"]>) =>
-      (args[2] as { name?: string }).name === "ML-DSA-44" ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
+      (args[2] as { name?: string }).name === alg ? Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError")) : importKey(...args)) as never);
     const refused = await agentFetch(env)(deviceUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", dpop: proofLater },
@@ -1136,13 +1150,6 @@ describe("mandates: the person writes it, the agent asks for it by ID", () => {
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toBe("invalid_dpop_proof");
     await expect(verifyMandate(parseAuthorization(h.authorization)!, h["mandate-pop"], { jwks, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_pop" });
-    // The proof of possession has its own list: an algorithm outside it is refused even when the key would verify it.
-    vi.restoreAllMocks();
-    const ed = await assignedMandate(env, b, pk);
-    const pop = await new SignJWT({ htm: "POST", htu: url, ath: b64u(createHash("sha256").update(ed.chain[0]).digest()) })
-      .setProtectedHeader({ alg: "Ed25519", typ: "mandate-pop+jwt" }).setIssuedAt().setJti(crypto.randomUUID()).sign(await importJWK(ed.key.priv, "Ed25519"));
-    await expect(verifyMandate(ed.chain, pop, { jwks, issuer: ORIGIN, method: "POST", url })).rejects.toMatchObject({ code: "invalid_pop" });
-    expect(await verifyMandate(ed.chain, await proof(ed, "POST", url), { jwks, issuer: ORIGIN, method: "POST", url })).toMatchObject({ mandate: ed.id });
   });
 
   it("stops the person's mandates in their objects when the account is deleted", async () => {

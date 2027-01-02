@@ -15,6 +15,7 @@ import type { Mail } from "../../email";
 import { secretSharedMail } from "./mail";
 import { query } from "../../db";
 import { b64u } from "../../passes/rsa";
+import { passkeyAccepted, PASSKEY_NOT_ACCEPTED, PASSKEY_NOT_ACCEPTED_MESSAGE } from "../../passkey-algs";
 import { coarseIp } from "../../sealed";
 import { keyring, open, seal, secretsEnabled } from "./crypto";
 
@@ -157,7 +158,7 @@ export const sharedSecrets = (env: Env, notify: (mail: Mail) => void) =>
         const user = ctx.context.session.user;
         const grant = await activeGrant(env, (ctx.body as { id?: unknown })?.id, user.id);
         const db = ctx.context.adapter as unknown as Adapter;
-        const passkeys = await db.findMany<PasskeyRow>({ model: "passkey", where: [{ field: "userId", value: user.id }], limit: 50 });
+        const passkeys = (await db.findMany<PasskeyRow>({ model: "passkey", where: [{ field: "userId", value: user.id }], limit: 50 })).filter((p) => passkeyAccepted(env, p.publicKey));
         if (!passkeys.length) throw bad("Add a passkey to your account first. Secrets are revealed with one.", "NO_PASSKEY");
         const challenge = b64u(crypto.getRandomValues(new Uint8Array(32)));
         // One open challenge per grant: a new one replaces the old.
@@ -191,6 +192,7 @@ export const sharedSecrets = (env: Env, notify: (mail: Mail) => void) =>
         const db = ctx.context.adapter as unknown as Adapter;
         const pk = await db.findOne<PasskeyRow>({ model: "passkey", where: [{ field: "credentialID", value: credentialId }] });
         if (!pk || pk.userId !== user.id) throw bad("That passkey isn't on your account.", "PASSKEY_NOT_FOUND");
+        if (!passkeyAccepted(env, pk.publicKey)) throw bad(PASSKEY_NOT_ACCEPTED_MESSAGE, PASSKEY_NOT_ACCEPTED);
         const url = new URL(env.STEM_URL);
         const v = await verifyAuthenticationResponse({
           response: resp as never,

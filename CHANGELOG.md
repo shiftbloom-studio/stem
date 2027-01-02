@@ -4,8 +4,24 @@ All notable changes to this project are listed here.
 
 ## Unreleased
 
+### Security
+- **Breaking:** stem signs and accepts ML-DSA (FIPS 204) instead of classical signatures.
+  - Tokens: `SIGNING_ALG` takes `ML-DSA-65` (the default) and `ML-DSA-87`. `EdDSA` is refused, and old Ed25519 keys leave the JWKS.
+  - Mandates: the person's passkey, the keys of agents and helpers, and stem's signature on the root are ML-DSA. `POST /api/auth/mandates/request` takes ML-DSA keys.
+  - Passkeys: registration offers ML-DSA first and P-256 after it. Ed25519 and RSA passkeys are no longer taken.
+  - Apps: `private_key_jwt` client assertions are refused, DPoP proofs need an ML-DSA key, and discovery lists neither the method nor classical algorithms.
+- `PQ_PASSKEYS_ONLY=true` turns P-256 passkeys off.
+- Passes (blind RSA) are off unless `PASSES_PER_DAY` is set.
+
 ### Added
 - Apps can look up a person who is only in a stem-wide team: `GET /api/v1/users/:id?stem_wide=true`, or `getUser(id, { stemWide: true })` through the gateway. Without it the lookup works as before.
+
+### Upgrade notes
+- Follow `docs/signing.md`, "Upgrading from a version that signed with EdDSA", before you deploy: apps that verify stem's tokens must accept `ML-DSA-65` first, and the build refuses a `SIGNING_ALG` with `EdDSA` in it.
+- Mandates with a classical key or passkey in them end. Write new ones.
+- Apps that take mandates need room for about 20 KB of request headers, and more with helpers (`docs/mandates.md`). Apps that copied `src/mandates/verify.ts` copy it again.
+- To keep issuing passes, set `PASSES_PER_DAY` (it was 50 by default).
+- No migration.
 
 ## 1.2.0 - 2026-12-17
 

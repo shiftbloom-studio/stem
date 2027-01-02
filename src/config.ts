@@ -75,6 +75,8 @@ function check(env: Env): Validation {
   }
   if (set(env.NOTIFY_NEW_PASSKEY) && !["true", "false"].includes(env.NOTIFY_NEW_PASSKEY!)) warn("NOTIFY_NEW_PASSKEY", 'must be "true", "false" or unset');
 
+  if (set(env.PQ_PASSKEYS_ONLY) && !["true", "false"].includes(env.PQ_PASSKEYS_ONLY!)) warn("PQ_PASSKEYS_ONLY", 'must be "true", "false" or unset');
+
   // Everything below only switches its feature off or leaves the default; none of it keeps sign-in from working.
   if (set(env.POSTHOG_KEY) && !phKey(env)) warn("POSTHOG_KEY", 'must be the project token ("phc_...")');
   if (set(env.POSTHOG_HOST) && !/^https:\/\/[a-z0-9.-]+\/*$/i.test(env.POSTHOG_HOST!.trim())) warn("POSTHOG_HOST", "must be an https origin, e.g. https://eu.i.posthog.com");

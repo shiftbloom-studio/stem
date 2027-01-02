@@ -31,7 +31,7 @@ describe("admin gateway", () => {
     const { b, user } = await operator();
     const token = await tokenFor(env, b, client);
     expect(decodeJwt(token)).toMatchObject({ aud: expect.arrayContaining([adminAudience(env)]), sub: user.id, auth_method: "passkey", iss: ORIGIN });
-    expect(decodeProtectedHeader(token)).toMatchObject({ alg: "EdDSA", typ: "at+jwt" });
+    expect(decodeProtectedHeader(token)).toMatchObject({ alg: "ML-DSA-65", typ: "at+jwt" });
 
     expect(await call(env, token, "settings")).toMatchObject({ granted: true, value: { roles: expect.arrayContaining(["owner"]) } });
     const made = await call(env, token, "createOrg", [{ stem_wide: true, name: "Crew", slug: "crew" }], APP, "ray-123");

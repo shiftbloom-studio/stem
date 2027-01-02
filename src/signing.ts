@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Which algorithm signs stem's tokens (SIGNING_ALG), configured through Better Auth's own jwt plugin options.
-//   ""  or "EdDSA"        EdDSA (Ed25519). The default.
-//   "ML-DSA-65"           ML-DSA-65 (FIPS 204). Needs the webcrypto_modern_algorithms compatibility flag on Workers.
-//   "EdDSA,ML-DSA-65"     signs with the first, publishes a key for the others too (staged rollout, docs/signing.md).
+// Post-quantum only (FIPS 204). Both need the webcrypto_modern_algorithms compatibility flag on Workers.
+//   ""  or "ML-DSA-65"      ML-DSA-65. The default.
+//   "ML-DSA-87"             ML-DSA-87, larger tokens.
+//   "ML-DSA-65,ML-DSA-87"   signs with the first, publishes a key for the others too (staged rollout, docs/signing.md).
 // The first entry is `jwks.keyPairConfig` (the signer); the rest are `jwks.keyPairConfigs` (published and advertised).
 import type { JWKOptions } from "better-auth/plugins/jwt";
 import { createJwk } from "better-auth/plugins/jwt";
@@ -11,12 +12,12 @@ import type { Env } from "./env";
 /** Swappable in tests (to make key creation fail). */
 export const deps = { createJwk };
 
-export const SIGNING_ALGS = ["EdDSA", "ML-DSA-65"] as const;
+export const SIGNING_ALGS = ["ML-DSA-65", "ML-DSA-87"] as const;
 export type SigningAlg = (typeof SIGNING_ALGS)[number];
 
 const KEY: Record<SigningAlg, JWKOptions> = {
-  EdDSA: { alg: "EdDSA", crv: "Ed25519" },
   "ML-DSA-65": { alg: "ML-DSA-65" },
+  "ML-DSA-87": { alg: "ML-DSA-87" },
 };
 
 /** New signing key every 90 days; old keys stay in the JWKS for 30 more days, longer than any signed token lives. */
@@ -26,7 +27,7 @@ export const GRACE_PERIOD = 60 * 60 * 24 * 30;
 /** The algorithms of SIGNING_ALG, signer first. Throws on anything unknown so a typo fails loudly. */
 export function signingAlgs(env: Pick<Env, "SIGNING_ALG">): SigningAlg[] {
   const list = (env.SIGNING_ALG || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!list.length) return ["EdDSA"];
+  if (!list.length) return ["ML-DSA-65"];
   for (const a of list) if (!(SIGNING_ALGS as readonly string[]).includes(a)) throw new Error(`SIGNING_ALG: unsupported "${a}" (use ${SIGNING_ALGS.join(", ")})`);
   return [...new Set(list)] as SigningAlg[];
 }
@@ -43,7 +44,7 @@ export function jwksOptions(env: Pick<Env, "SIGNING_ALG">) {
 }
 
 type Row = { id?: string; alg?: string | null; publicKey?: string; createdAt: Date | string | number; expiresAt?: Date | string | number | null };
-type Ctx = { context: { adapter: { findMany(q: { model: string }): Promise<Row[]>; create(q: { model: string; data: Record<string, unknown> }): Promise<unknown> } } };
+type Ctx = { context: { adapter: { findMany(q: { model: string }): Promise<Row[]>; create(q: { model: string; data: Record<string, unknown> }): Promise<unknown>; delete(q: { model: string; where: { field: string; value: unknown }[] }): Promise<unknown> } } };
 
 /** How long before a key expires its successor is published. Verifiers that cache the JWKS for a day see it in time. */
 export const PREPUBLISH = 60 * 60 * 24 * 7;
@@ -58,9 +59,12 @@ function algOf(r: Row): string | undefined {
   } catch { return undefined; }
 }
 
-/** Keeps the JWKS ahead of the signer. For every algorithm of SIGNING_ALG:
+/** A key from before stem was post-quantum only (Ed25519). Nothing accepts its signatures any more. */
+const retired = (r: Row) => { const a = algOf(r); return !!a && !(SIGNING_ALGS as readonly string[]).includes(a); };
+
+/** Keeps the JWKS ahead of the signer, and deletes retired keys from it. For every algorithm of SIGNING_ALG:
  *  1. No live key: create one with Better Auth's own createJwk. Better Auth mints a key only for the algorithm that
- *     signs, so "publish ML-DSA-65 while EdDSA still signs" would publish nothing, and when the signer has no live key
+ *     signs, so "publish ML-DSA-87 while ML-DSA-65 still signs" would publish nothing, and when the signer has no live key
  *     it keeps signing with the newest live key of another algorithm unless that one is in keyPairConfigs.
  *  2. The signer expires within PREPUBLISH and has no successor: create the successor now. Better Auth signs with the
  *     newest live key of the algorithm by createdAt, and createJwk stamps createdAt = now, so a plain createJwk would
@@ -70,6 +74,7 @@ export async function publishSigningKeys(auth: { $context: Promise<unknown> }, e
   const algs = signingAlgs(env);
   const ctx = { context: await auth.$context } as unknown as Ctx;
   const rows = await ctx.context.adapter.findMany({ model: "jwks" });
+  for (const r of rows) if (retired(r) && r.id) await ctx.context.adapter.delete({ model: "jwks", where: [{ field: "id", value: r.id }] });
   const now = Date.now();
   const live = (r: Row) => !r.expiresAt || ms(r.expiresAt) > now;
   const made: string[] = [];
@@ -105,7 +110,7 @@ export async function verificationKeys(auth: { $context: Promise<unknown> }, now
   const rows = await ctx.adapter.findMany({ model: "jwks" });
   const keys: Record<string, unknown>[] = [];
   for (const r of rows) {
-    if (r.expiresAt && ms(r.expiresAt) + GRACE_PERIOD * 1000 <= now) continue;
+    if (retired(r) || (r.expiresAt && ms(r.expiresAt) + GRACE_PERIOD * 1000 <= now)) continue;
     try {
       keys.push({ ...(JSON.parse(r.publicKey || "") as Record<string, unknown>), kid: r.id, alg: algOf(r) });
     } catch { /* a row without a readable public key verifies nothing */ }
@@ -117,7 +122,6 @@ export async function verificationKeys(auth: { $context: Promise<unknown> }, now
 export class SigningUnavailable extends Error {}
 
 const ENSURE_TTL = 60_000;
-const IMPORT: Record<SigningAlg, string> = { EdDSA: "Ed25519", "ML-DSA-65": "ML-DSA-65" };
 /** Signer public keys this isolate has imported once: proof that the runtime can use the algorithm. An ML-DSA-65 key
  * made while the flag was on stays in the table after the flag goes off; without this check the guard would pass and
  * the signer would fail with a bare 500. */
@@ -150,7 +154,7 @@ export async function ensureSigningKeys(auth: { $context: Promise<unknown> }, en
       const signer = live.sort((x, y) => ms(y.createdAt) - ms(x.createdAt))[0];
       if (signer.expiresAt) until = Math.min(until, ms(signer.expiresAt));
       if (a === algs[0] && signer.publicKey && !usable.has(signer.publicKey)) {
-        await crypto.subtle.importKey("jwk", JSON.parse(signer.publicKey) as JsonWebKey, { name: IMPORT[a] }, false, ["verify"]);
+        await crypto.subtle.importKey("jwk", JSON.parse(signer.publicKey) as JsonWebKey, { name: a }, false, ["verify"]);
         usable.add(signer.publicKey);
       }
     }

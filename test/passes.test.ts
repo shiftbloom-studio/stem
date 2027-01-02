@@ -28,6 +28,7 @@ function makeEnv(extra: Partial<Env> = {}): Env {
     STEM_URL: ORIGIN,
     BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
     PASS_ORIGINS: `${APP}, https://other.test`,
+    PASSES_PER_DAY: "50",
     ...extra,
   };
 }
@@ -86,6 +87,26 @@ async function verifies(tokenKey: string, token: { authenticator: Uint8Array; au
 }
 
 afterEach(() => vi.useRealTimers());
+
+describe("passes off", () => {
+  it("is the default: no directory, no passes, no key, and no section in the privacy policy", async () => {
+    const LEGAL = JSON.stringify({ name: "Ada Example", street: "Example St 1", city: "12345 Town", country: { en: "Germany", de: "Deutschland" }, email: "ada@example.com", authority: "The authority" });
+    for (const PASSES_PER_DAY of [undefined, "", "0", "many"]) {
+      const env = makeEnv({ PASSES_PER_DAY, LEGAL });
+      const b = new Browser(env, APP);
+      expect((await b.fetch("/.well-known/private-token-issuer-directory")).status).toBe(404);
+      expect((await b.fetch("/api/passes/status")).status).toBe(404);
+      expect((await b.fetch("/api/passes/issue", { method: "POST", body: "{}", headers: { "content-type": "application/json" } })).status).toBe(404);
+      expect((await b.fetch(`/passes/back?to=${encodeURIComponent(APP)}`)).status).toBe(404);
+      expect((env.DB as unknown as DatabaseSync).prepare(`select count(*) as n from "passIssuerKey"`).get()).toEqual({ n: 0 });
+      expect(await (await b.fetch("/privacy")).text()).not.toContain("<h2>Passes</h2>");
+      expect(await (await b.fetch("/datenschutz")).text()).not.toContain("<h2>Pässe</h2>");
+    }
+    const on = new Browser(makeEnv({ LEGAL }));
+    expect(await (await on.fetch("/privacy")).text()).toContain("<h2>Passes</h2>");
+    expect(await (await on.fetch("/datenschutz")).text()).toContain("<h2>Pässe</h2>");
+  });
+});
 
 describe("pass keys", () => {
   it("publishes keys exactly as the reference library encodes them", async () => {

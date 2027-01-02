@@ -115,7 +115,16 @@ describe("shared secrets", () => {
     const noKey = await alex.json("/api/auth/stem/secrets/prepare", { id: item.id });
     expect(((await noKey.json()) as { code: string }).code).toBe("NO_PASSKEY");
 
+    // PQ_PASSKEYS_ONLY: a P-256 passkey confirms nothing any more, not even a challenge it was given before.
     const pk = new Passkey().enrol(env, user.id);
+    const strict = new Browser({ ...env, PQ_PASSKEYS_ONLY: "true" }, "203.0.113.20");
+    strict.cookies = alex.cookies;
+    expect((await reveal(strict, pk, item.id)).body).toMatchObject({ code: "NO_PASSKEY" });
+    const open = (await (await alex.json("/api/auth/stem/secrets/prepare", { id: item.id })).json()) as { publicKey: { challenge: string } };
+    const late = await strict.json("/api/auth/stem/secrets/reveal", { id: item.id, response: pk.assert(open.publicKey.challenge) });
+    expect(late.status).toBe(400);
+    expect(await late.json()).toMatchObject({ code: "PASSKEY_NOT_ACCEPTED" });
+
     const first = await reveal(alex, pk, item.id);
     expect(first.status).toBe(200);
     expect(first.body.value).toBe(TOKEN);

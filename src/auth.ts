@@ -23,6 +23,8 @@ import { operatorActions, audit } from "./operator/audit";
 import { operatorPasskeys } from "./operator/passkeys";
 import { adminApp, adminAudience } from "./operator/operators";
 import { jwksOptions } from "./signing";
+import { passkeyAlgorithms, passkeyAlgs } from "./passkey-algs";
+import { AGENT_ALGS } from "./mandates/device-grant";
 
 /** Scopes clients may ask for. `orgs` adds the user's organizations in the client's app to the access token. */
 export const SCOPES: string[] = ["openid", "profile", "email", "offline_access", "orgs"];
@@ -45,6 +47,23 @@ export const flushMail = () => pending;
 
 /** Only waitUntil is used, so tests can pass a stub. */
 export type Exec = { waitUntil(p: Promise<unknown>): void };
+
+/**
+ * Discovery as it is for stem. Apps prove themselves with their client secret: Better Auth's private_key_jwt knows
+ * classical signatures only and can't be narrowed, so stem refuses client assertions (the before hook below) and doesn't
+ * list the method or its algorithms.
+ */
+export async function ownMetadata(res: Response): Promise<Response> {
+  if (!res.ok) return res;
+  const meta = (await res.json()) as Record<string, unknown>;
+  for (const k of Object.keys(meta)) {
+    if (k.endsWith("_auth_signing_alg_values_supported")) delete meta[k];
+    else if (k.endsWith("_auth_methods_supported") && Array.isArray(meta[k])) meta[k] = meta[k].filter((m) => m !== "private_key_jwt");
+  }
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  return new Response(JSON.stringify(meta), { status: res.status, headers });
+}
 
 /** Header the operator API sets on its own server-side calls. External requests can't know the token. */
 export const OPERATOR_HEADER = "x-stem-operator";
@@ -173,6 +192,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
       // It gets a synthetic operator session, only for server-side calls that carry the operator token.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path.startsWith("/organization/") && !USER_ORG_PATHS.has(ctx.path)) throw new APIError("NOT_FOUND");
+        if ((ctx.body as { client_assertion?: unknown } | undefined)?.client_assertion !== undefined) throw new APIError("BAD_REQUEST", { error: "invalid_client", error_description: "client assertions are not accepted, send the client secret" });
         if (ctx.path === "/email-otp/send-verification-otp" && !OTP_TYPES.has(String(ctx.body?.type))) throw new APIError("BAD_REQUEST", { code: "INVALID_OTP_TYPE", message: "Invalid code type." });
         // What a person can set about themselves is a display name: printable and at most NAME_MAX characters, here
         // and when a first sign-in brings one. stem has no profile pictures, so none is taken.
@@ -210,6 +230,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
       accountTools(async (user) => ({ ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
       operatorPasskeys(env),
+      passkeyAlgorithms(env),
       mandates(env),
       coarseSessions(env),
       sealedTokens(env),
@@ -233,6 +254,8 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         origin: url.origin,
         // A passkey is the only factor, so it must prove the person (PIN or biometric), not just possession.
         authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+        // ML-DSA first, P-256 as well until PQ_PASSKEYS_ONLY is on (src/passkey-algs.ts).
+        registration: { supportedAlgorithmIDs: passkeyAlgs(env) },
       }),
       organization({
         ac,
@@ -276,6 +299,7 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         refreshTokenReuseInterval: 60,
         storeClientSecret: "hashed",
         allowDynamicClientRegistration: false,
+        dpop: { signingAlgorithms: [...AGENT_ALGS] },
         // Pairwise ids for sealed apps (src/sealed.ts). Only clients registered with subject_type "pairwise" use it.
         pairwiseSecret: pairwiseSecret(env),
         // Only the operator registers clients; signed-in users can't.
