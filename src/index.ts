@@ -14,7 +14,7 @@ import { robotsTxt, parseLegal, safeNext, stepUpReason } from "./util";
 import { landingPage, signInPage, consentPage, invitePage, messagePage, type Ui, type StepUp } from "./ui/pages";
 import { wantsStepUp } from "./strength";
 import { legalPage, LEGAL_PATHS } from "./ui/legal";
-import { cleanup, cleanupMandates, cleanupOperator } from "./cleanup";
+import { cleanup, cleanupMandates, cleanupOperator, cleanupResets } from "./cleanup";
 import { createGateway } from "./gateway";
 import { Mandate } from "./mandates/object";
 import { MandateGatewayBase, authorize } from "./mandates/authorize";
@@ -29,7 +29,10 @@ import { phCapture, phException, phKey } from "./posthog";
 import { accountRoutes } from "./dashboard/routes";
 import { uiOf } from "./dashboard/ui";
 import { audit } from "./operator/audit";
+import { hasPasskey } from "./operator/passkeys";
 import { writeDailyStats } from "./operator/stats";
+import { recoveryRoutes } from "./recovery/routes";
+import { recoveryOn } from "./recovery/reset";
 import { extend, extensionCleanup, extensionFeatures, keepAccount, mountExtensions } from "./extensions";
 import { suite } from "./suite";
 
@@ -165,7 +168,7 @@ for (const [path, kind] of Object.entries(LEGAL_PATHS)) {
   app.get(path, (c) => {
     const legal = parseLegal(c.env.LEGAL);
     if (!legal) return html(messagePage(ui(c.env), "Not here", "This page doesn't exist."), 404);
-    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: extensionFeatures(c.env).secrets, analytics: !!phKey(c.env), passes: passesEnabled(c.env) }), 200, "public, max-age=3600");
+    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: extensionFeatures(c.env).secrets, analytics: !!phKey(c.env), passes: passesEnabled(c.env), recovery: recoveryOn(c.env) }), 200, "public, max-age=3600");
   });
 }
 
@@ -199,24 +202,31 @@ app.get("/sign-in", async (c) => {
   // An app, or stem's own operator dashboard, asked the person to sign in again (prompt=login, max_age or a passkey acr_values).
   // If they're signed in here and have a passkey, offer it first. The email code stays as fallback.
   let stepUp: StepUp | null = null;
+  const view = ui(c.env);
+  const reason = stepUpReason(url.searchParams);
+  // A passkey reset starts with a code by email, for signed-in and signed-out people alike (src/recovery/routes.ts).
+  const recovering = reason === "recover" && recoveryOn(c.env);
   if (again) {
     const s = await session(c.env, c.req.raw, c.executionCtx as never);
     if (s) {
       const ctx = await createAuth(c.env, c.executionCtx as never).$context;
-      const pk = await ctx.adapter.findOne<{ id: string }>({ model: "passkey", where: [{ field: "userId", value: s.user.id }] });
-      // Adding a passkey needs a recent sign-in. That page is for everyone, also without a passkey (or with one
-      // that can't be used right now): the email code is always on it.
-      if (stepUpReason(url.searchParams) === "add-passkey") stepUp = { email: s.user.email, reason: "add-passkey", passkey: !!pk };
-      else if (pk) stepUp = { email: s.user.email };
+      const pk = await hasPasskey(ctx.adapter as never, s.user.id);
+      // Changing passkeys needs a recent sign-in. That page is for everyone, also without a passkey. Where operators
+      // approve resets, an account with a passkey needs one of them (src/operator/passkeys.ts), and the page says so.
+      if (reason === "add-passkey") stepUp = { email: s.user.email, reason, passkey: pk };
+      else if (pk || recovering) stepUp = { email: s.user.email };
     }
   }
-  const res = html(signInPage(ui(c.env), clientName, stepUp));
+  const res = html(signInPage(view, clientName, stepUp, recovering));
   res.headers.set("referrer-policy", "no-referrer");
   return res;
 });
 
 // The account dashboard: Overview, Security, Teams, Secrets, Apps, Agents, Your data (src/dashboard/routes.ts).
 app.route("/account", accountRoutes());
+
+// Passkey resets (src/recovery): asking for one, and starting it once an operator approved it.
+app.route("/recover-me", recoveryRoutes());
 
 // What the suite adds (src/suite/index.ts): the operator dashboard at /operator, behind its own gate.
 mountExtensions(app);
@@ -365,7 +375,7 @@ async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionCo
       const db = (await createAuth(env, ctx).$context).adapter;
       // Daily totals first: they count rows the cleanup deletes.
       await writeDailyStats(env).catch((e) => console.error("[stem] daily stats failed", e));
-      const counts = { ...(await cleanup(db as never, Date.now(), (id) => keepAccount(env, id))), ...(await cleanupPasses(env)), ...(await extensionCleanup(env)), ...(await cleanupOperator(env)), ...(await cleanupMandates(env, db as never)) };
+      const counts = { ...(await cleanup(db as never, Date.now(), (id) => keepAccount(env, id))), ...(await cleanupPasses(env)), ...(await extensionCleanup(env)), ...(await cleanupOperator(env)), ...(await cleanupResets(env)), ...(await cleanupMandates(env, db as never)) };
       console.log("[stem] cleanup", JSON.stringify(counts));
       const done = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
       await audit({ env, req: { header: () => undefined } }, { actor: "cron", action: "cleanup.run", targetType: "system", targetId: "-", summary: `Cleanup: ${done.join(", ") || "nothing to delete"}`, detail: counts });

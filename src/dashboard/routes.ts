@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { APIError } from "better-auth/api";
 import { createAuth } from "../auth";
 import { isOperatorUser } from "../operator/operators";
+import { passkeyAccess } from "../operator/passkeys";
 import { connectedApps, listTeams } from "../account";
 import { overviewPage } from "../ui/account/overview";
 import { securityPage } from "../ui/account/security";
@@ -57,9 +58,10 @@ export function accountRoutes(send?: Sender) {
     const base = await baseOf(c);
     const auth = createAuth(c.env, c.executionCtx as never);
     const ctx = await auth.$context;
-    const [keys, rows] = await Promise.all([
+    const [keys, rows, access] = await Promise.all([
       (ctx.adapter as unknown as Db).findMany<{ id: string; name?: string | null; createdAt: Date; backedUp?: boolean | number | null; credentialID: string }>({ model: "passkey", where: [{ field: "userId", value: uid(c) }], limit: 100 }),
       ctx.internalAdapter.listSessions(uid(c), { onlyActiveSessions: true }),
+      passkeyAccess(c.env, ctx.adapter as never, c.get("me")),
     ]);
     const now = Date.now();
     const sessions = rows
@@ -69,7 +71,7 @@ export function accountRoutes(send?: Sender) {
     const passkeys = keys
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
       .map((p) => ({ id: p.id, name: p.name || null, createdAt: p.createdAt, backedUp: !!p.backedUp, credentialID: p.credentialID }));
-    return html(c, securityPage(base, { passkeys, sessions }));
+    return html(c, securityPage(base, { passkeys, sessions, access }));
   });
 
   // ---------- teams, secrets ----------

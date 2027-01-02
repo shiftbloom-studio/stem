@@ -49,7 +49,7 @@ const terms = { rights: [right], purpose: "Publish tonight's screenshots", ttl: 
 describe("the areas render", () => {
   const areas: [string, string, string][] = [
     ["overview", "/account", overviewPage(base(), { operator: true, counts: { passkeys: 0, teams: 1, apps: 2, agents: 3 }, needs: [{ name: EVIL, words: "maple · otter · quartz · nine", href: "/mandates/confirm?request=r" }] })],
-    ["security", "/account/security", securityPage(base(), { passkeys: [{ id: "p1", name: EVIL, createdAt: new Date(), backedUp: true, credentialID: "c1" }], sessions: [{ id: "s1", userAgent: EVIL, ipAddress: EVIL, createdAt: new Date(), current: false }] })],
+    ["security", "/account/security", securityPage(base(), { passkeys: [{ id: "p1", name: EVIL, createdAt: new Date(), backedUp: true, credentialID: "c1" }], sessions: [{ id: "s1", userAgent: EVIL, ipAddress: EVIL, createdAt: new Date(), current: false }], access: { allowed: true } })],
     ["teams", "/account/teams", teamsPage(base(), { teams: [{ id: "t1", name: EVIL, role: "owner", primary: false, stem_wide: true }] })],
     ["secrets", "/account/secrets", secretsPage(base())],
     ["apps", "/account/apps", appsPage(base(), { apps: [{ client_id: "c1", name: EVIL, last_used: null }] })],
@@ -91,11 +91,11 @@ describe("the areas render", () => {
     expect(dataPage(base({ mandates: false, secrets: false }))).not.toContain("mandates");
   });
   it("every area leaves out the blanket JavaScript notice and names what needs a script", () => {
-    expect(securityPage(base(), { passkeys: [], sessions: [] })).not.toContain("This page needs JavaScript for passkeys");
-    expect(securityPage(base(), { passkeys: [], sessions: [] })).toContain("<noscript>");
+    expect(securityPage(base(), { passkeys: [], sessions: [], access: { allowed: true } })).not.toContain("This page needs JavaScript for passkeys");
+    expect(securityPage(base(), { passkeys: [], sessions: [], access: { allowed: true } })).toContain("<noscript>");
   });
   it("what can only be done with a script ships hidden", () => {
-    const html = securityPage(base(), { passkeys: [{ id: "p1", name: "Key", createdAt: new Date(), backedUp: false, credentialID: "c1" }], sessions: [] });
+    const html = securityPage(base(), { passkeys: [{ id: "p1", name: "Key", createdAt: new Date(), backedUp: false, credentialID: "c1" }], sessions: [], access: { allowed: true } });
     expect(html).toMatch(/<button[^>]*data-act="remove-passkey"[^>]* hidden>/);
     expect(html).toMatch(/id="add-passkey"[^>]* hidden>/);
     expect(html).toContain('id="confirm-needed"');

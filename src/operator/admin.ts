@@ -6,7 +6,8 @@
 import type { Env } from "../env";
 import { createAuth, resourceList, type Exec } from "../auth";
 import { roleNames, isRole } from "../roles";
-import { inviteMail, sendMail } from "../email";
+import { inviteMail, resetApprovedMail, resetDeniedMail, sendMail, type Mail } from "../email";
+import { decideReset, resetById, resetCode, takeBackReset, waitingResets } from "../recovery/reset";
 import { audit, type AuditEntry } from "./audit";
 import { isChecked, type Operator } from "./operators";
 import * as read from "./read";
@@ -43,6 +44,14 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
   const clientOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.clientDetail(env, auth(), id) : null);
   const orgOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.orgDetail(env, auth(), id) : null);
   const personOf = (id: unknown) => (typeof id === "string" && ID.test(id) ? read.personDetail(env, auth(), id) : null);
+
+  const resetOf = async (id: unknown) => (typeof id === "string" && ID.test(id) ? resetById(env, id) : null);
+  /** After the answer where that is possible. A failing mail is logged and undoes nothing. */
+  const send = async (m: Mail) => {
+    const mail = sendMail(env, m).catch((e) => console.error("[mail] passkey reset mail failed", e));
+    if (exec) exec.waitUntil(mail);
+    else await mail;
+  };
 
   return {
     // ---------- what the pages need to know about the deployment ----------
@@ -226,6 +235,55 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       if (!(await svc.removePasskey(auth(), p.user.id, passkeyId))) return fail("already_gone");
       await log({ action: "person.passkey.remove", targetType: "person", targetId: p.user.id, summary: "Removed a passkey", detail: { passkey: short(passkeyId) } });
       return { ok: true as const };
+    },
+
+    // ---------- passkey resets (src/recovery/reset.ts writes the audit row of each decision) ----------
+    /** Requests nobody decided about yet, oldest first. */
+    resetList: () => waitingResets(env),
+    /** One request with what helps to judge it. `own`: it is about the operator's own account, so someone else decides.
+     * `code`: what the person needs to start, once approved. Never for the operator's own account. */
+    async resetDetail(id: string) {
+      const reset = await resetOf(id);
+      const p = reset && (await personOf(reset.userId));
+      if (!reset || !p) return null;
+      const names = reset.decidedBy ? await read.actorNames(env, [{ actor: reset.decidedBy }]) : null;
+      const own = p.user.id === operator.userId;
+      return {
+        reset, own, code: reset.status === "approved" && !own ? await resetCode(env, reset.id) : null, running: reset.status === "used" && reset.expiresAt > Date.now(), decidedBy: names?.get(reset.decidedBy!) ?? null,
+        person: { id: p.user.id, email: p.user.email, name: p.user.name, createdAt: p.user.createdAt },
+        passkeys: p.passkeys.map((k) => ({ name: k.name, deviceType: k.deviceType, createdAt: k.createdAt })),
+        sessions: p.sessions.map((x) => ({ authMethod: x.authMethod ?? null, createdAt: x.createdAt })),
+      };
+    },
+
+    /** Lets the person start their window. `confirmed`: the operator checked another way than by email that the request is theirs. */
+    async approveReset(id: string, confirmed: boolean) {
+      const r = await resetOf(id);
+      const p = r && (await personOf(r.userId));
+      if (!r || !p) return fail("not_found");
+      if (r.userId === operator.userId) return fail("own_account");
+      if (confirmed !== true) return fail("not_confirmed");
+      const done = await decideReset(env, r.id, "approved", operator.userId, ray);
+      if (!done) return fail("not_open");
+      await send(resetApprovedMail(p.user.email, { url: `${new URL(env.STEM_URL).origin}/recover-me`, until: new Date(done.expiresAt) }));
+      return { ok: true as const };
+    },
+
+    /** Declines, or takes an approval back as long as it is open. `endSessions` also signs the account out everywhere, for a request that looks like someone else's. */
+    async denyReset(id: string, endSessions: boolean) {
+      const r = await resetOf(id);
+      const p = r && (await personOf(r.userId));
+      if (!r || !p) return fail("not_found");
+      if (r.userId === operator.userId) return fail("own_account");
+      const declined = await decideReset(env, r.id, "denied", operator.userId, ray);
+      if (!declined && !(await takeBackReset(env, r.id, operator.userId, ray))) return fail("not_open");
+      let sessions = 0;
+      if (endSessions === true) {
+        sessions = await svc.endAllSessions(auth(), p.user.id);
+        await log({ action: "person.sessions.end_all", targetType: "person", targetId: p.user.id, summary: `Ended ${sessions} ${sessions === 1 ? "session" : "sessions"}`, detail: { sessions } });
+      }
+      await send(resetDeniedMail(p.user.email, { sessionsEnded: endSessions === true, takenBack: !declined }));
+      return { ok: true as const, sessions, takenBack: !declined };
     },
 
     /** Everything stem holds about the person, as they could download it themselves. */

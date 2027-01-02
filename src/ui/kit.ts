@@ -148,6 +148,7 @@ a.ob{background-image:none;color:#fff}
 .empty h2{margin:0;font-size:22px}
 .empty p{margin:0;color:var(--ink60);max-width:40em}
 .empty .ob{margin-top:var(--s3)}
+.prewrap{white-space:pre-wrap;overflow-wrap:anywhere}
 .kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--s2) var(--s5);margin:0;align-items:baseline}
 .kv dt{font:500 11px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink60)}
 .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
@@ -156,6 +157,8 @@ code.id{font:400 12.5px/1.4 var(--mono);color:var(--ink60)}
 .dim{color:var(--ink60)}
 .secret{border:1px dashed var(--ink);background:var(--field);border-radius:16px;padding:var(--s5);margin-bottom:var(--s6)}
 .secret h2{margin-bottom:var(--s2)}
+.stackv>.secret{margin-bottom:0}
+.secret-value.reset-code{font-size:26px;letter-spacing:.08em;text-align:center}
 .secret-row{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;margin:var(--s4) 0}
 .secret-value{font:500 15px/1.5 var(--mono);user-select:all;word-break:break-all;background:var(--warm);border-radius:12px;padding:var(--s3) var(--s4);flex:1 1 20em;min-width:0}
 .pager{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;margin-top:var(--s4)}

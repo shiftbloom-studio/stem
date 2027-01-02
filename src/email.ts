@@ -85,8 +85,10 @@ export function inviteMail(to: string, orgName: string, inviter: string | null, 
   };
 }
 
+const mailTime = (at: Date) => at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" });
+
 export function passkeyAddedMail(to: string, pk: { name: string | null; synced: boolean; at: Date; account: string }): Mail {
-  const when = pk.at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC", timeZoneName: "short" });
+  const when = mailTime(pk.at);
   const what = `${pk.name ? `"${pk.name}"` : "A passkey"}${pk.synced ? ", synced through a password manager," : ""}`;
   const ifNot = `If that wasn't you, remove it on your account page and end any sessions you don't recognize: ${pk.account}`;
   return {
@@ -97,5 +99,71 @@ export function passkeyAddedMail(to: string, pk: { name: string | null; synced: 
 <p style="margin:0 0 20px">If that wasn't you, remove it and end any sessions you don't recognize.</p>
 <p style="margin:0 0 20px"><a href="${esc(pk.account)}" style="display:inline-block;background:#FF2E52;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:999px">Open your account</a></p>
 <p style="margin:0;color:#6b6266">If it was you, there's nothing to do.</p>`, "stem is the sign-in for shiftbloom studio apps. We send this email whenever a passkey is added to your account."),
+  };
+}
+
+// ---------- passkey resets (src/recovery) ----------
+
+const RESET_FOOTER = "stem is the sign-in for shiftbloom studio apps. We send this email whenever someone asks to reset the passkeys of your account.";
+const para = (html: string) => `<p style="margin:0 0 20px">${html}</p>`;
+const button = (href: string, label: string) => para(`<a href="${esc(href)}" style="display:inline-block;background:#FF2E52;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:999px">${esc(label)}</a>`);
+
+/** To every operator: someone asked. The person's own words stay out of it; they are on the page behind the link. */
+export function resetWaitingMail(to: string, o: { account: string; url: string; until: Date }): Mail {
+  const ask = `asked for a passkey reset. They signed in with a code by email and say that none of their passkeys works anymore.`;
+  const how = "Confirm with them another way first that the request is theirs, for example on the phone. Email alone isn't enough: someone who can read their mailbox could have sent this. Once you approve, you get a reset code to give them on that call.";
+  const then = `This link only opens the request. You decide there, signed in with your passkey. The request lapses on ${mailTime(o.until)}.`;
+  return {
+    to,
+    subject: "Someone asked for a passkey reset",
+    text: `${o.account} ${ask}\n\n${how}\n\nOpen the request: ${o.url}\n\n${then}`,
+    html: wrap("Someone asked for a passkey reset", `${para(`<strong>${esc(o.account)}</strong> ${ask}`)}
+${para(how)}
+${button(o.url, "Open the request")}
+<p style="margin:0;color:#6b6266">${esc(then)}</p>`, "You get this email because you are an operator of this stem."),
+  };
+}
+
+/** To the person, when a request came in for their account. */
+export function resetRequestedMail(to: string, o: { at: Date; sessions: string }): Mail {
+  const what = `On ${mailTime(o.at)}, someone signed in with a code sent to this address and asked to reset the passkeys of your stem account.`;
+  const next = "If that was you: an operator checks with you that the request is yours and then decides. Nothing changes until then, and we email you the answer.";
+  const ifNot = "If that wasn't you: sign in with one of your passkeys. That cancels the request at once. Then end any sessions you don't recognize, and secure your mailbox.";
+  return {
+    to,
+    subject: "A passkey reset was requested for your stem account",
+    text: `${what}\n\n${next}\n\n${ifNot}\n\nYour sessions: ${o.sessions}`,
+    html: wrap("A passkey reset was requested", `${para(esc(what))}
+${para(next)}
+${para(ifNot)}
+${button(o.sessions, "See where you're signed in")}`, RESET_FOOTER),
+  };
+}
+
+export function resetApprovedMail(to: string, o: { url: string; until: Date }): Mail {
+  const what = "An operator approved the passkey reset for your stem account.";
+  const how = "Sign in with a new code by email, enter the reset code from the operator who checked with you, and press Start. From then on you have 10 minutes to add new passkeys and remove the old ones. It works once, and only in the browser where you start, so use a device that should get a new passkey.";
+  const until = `You can start until ${mailTime(o.until)}. We never send the reset code by email: if you don't have it yet, ask the operator.`;
+  const ifNot = "If you didn't ask for this, sign in with one of your passkeys now. That cancels the reset.";
+  return {
+    to,
+    subject: "Your passkey reset is approved",
+    text: `${what}\n\n${how}\n\nGo on here: ${o.url}\n\n${until} ${ifNot}`,
+    html: wrap("Your passkey reset is approved", `${para(what)}
+${para(how)}
+${button(o.url, "Go to your reset")}
+<p style="margin:0;color:#6b6266">${esc(until)} ${ifNot}</p>`, RESET_FOOTER),
+  };
+}
+
+export function resetDeniedMail(to: string, o: { sessionsEnded: boolean; takenBack?: boolean }): Mail {
+  const what = o.takenBack ? "An operator took back the approval of the passkey reset for your stem account. It can't be used anymore." : "An operator declined the passkey reset for your stem account. Your passkeys stay as they are.";
+  const sessions = "All sessions of your account were ended as well, so you need to sign in again everywhere.";
+  const title = o.takenBack ? "Your passkey reset was taken back" : "Your passkey reset was declined";
+  return {
+    to,
+    subject: title,
+    text: `${what}${o.sessionsEnded ? `\n\n${sessions}` : ""}`,
+    html: wrap(title, `${para(what)}${o.sessionsEnded ? `\n${para(sessions)}` : ""}`, RESET_FOOTER),
   };
 }

@@ -39,9 +39,13 @@ export function cleanName(raw: unknown): string | null {
  */
 export const CONFIRM_TO_ADD_PASSKEY = "/sign-in?prompt=login&why=add-passkey&next=%2Faccount%2Fsecurity";
 
-/** The reason for a step-up that the sign-in page may name. Only values listed here count; anything else is ignored. */
-export function stepUpReason(query: URLSearchParams): "add-passkey" | null {
-  return query.get("why") === "add-passkey" ? "add-passkey" : null;
+/** The sign-in for a passkey reset (src/recovery): always a new code by email, also for someone who is signed in. */
+export const RECOVER_SIGN_IN = "/sign-in?prompt=login&why=recover&next=%2Frecover-me";
+
+/** The reason for a sign-in that the sign-in page may name. Only values listed here count; anything else is ignored. */
+export function stepUpReason(query: URLSearchParams): "add-passkey" | "recover" | null {
+  const why = query.get("why");
+  return why === "add-passkey" || why === "recover" ? why : null;
 }
 
 /** Only the start page and the legal pages are for crawlers, AI crawlers included. */

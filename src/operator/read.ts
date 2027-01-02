@@ -7,6 +7,7 @@ import { query } from "../db";
 import { epochOf, passesEnabled } from "../passes/issuer";
 import { connectedApps } from "../account";
 import { mandatesEnabled } from "../mandates/plugin";
+import { waitingResets } from "../recovery/reset";
 import { passkeyAccepted } from "../passkey-algs";
 import { listAudit, type AuditRow } from "./audit";
 import { handles, asJson, type Org, type User, type Session } from "./service";
@@ -75,6 +76,9 @@ export async function overview(env: Env, now = Date.now()) {
   signals.push(cleanupAt === null ? { label: "Daily cleanup", kind: "off", text: "Hasn't run yet", note: "The cron trigger runs it once a day." } : now - cleanupAt > 36 * 3600 * 1000 ? { label: "Daily cleanup", kind: "warn", text: "Overdue", note: "The last run was more than 36 hours ago. Check the cron trigger." } : { label: "Daily cleanup", kind: "ok", text: "Ran within 36 hours" });
   signals.push(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? { label: "Bot check", kind: "ok", text: "Turnstile is on" } : { label: "Bot check", kind: "off", text: "Turnstile is off", note: "Optional. Set both Turnstile variables to turn it on." });
   signals.push(env.OPERATOR_TOKEN && env.OPERATOR_TOKEN.length >= 32 ? { label: "Operator token", kind: "ok", text: "Set" } : { label: "Operator token", kind: "warn", text: "Not set or too short", note: "Client changes are switched off here and in the operator API." });
+
+  const waiting = (await waitingResets(env, now)).length;
+  if (waiting) signals.push({ label: "Passkey resets", kind: "warn", text: waiting === 1 ? "1 request waiting" : `${waiting} requests waiting`, note: "Open it under People." });
 
   const recent = await listAudit(env, { limit: 10 });
   return {

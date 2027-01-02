@@ -11,7 +11,7 @@ import { timingSafeEqual } from "./util";
 // base64 only ever has "=" as padding at the end, so dropping every "=" drops exactly the padding.
 const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 
-const hmac = async (key: ArrayBuffer | Uint8Array, data: string) =>
+export const hmac = async (key: ArrayBuffer | Uint8Array, data: string) =>
   crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), new TextEncoder().encode(data));
 
 /** The two CSRF contexts: a token made for one dashboard is worthless on the other. */
