@@ -3,11 +3,12 @@
 //   GET  /.well-known/private-token-issuer-directory   public keys (RFC 9578, section 4), for apps
 //   POST /api/passes/issue                             blinded requests in, blind signatures out, for browsers
 //   GET  /api/passes/status                            signed in? passes left today?
+// Without PASSES_PER_DAY all of them answer 404 and no key is made.
 // Browsers call the last two from app pages, so they answer CORS requests from PASS_ORIGINS with credentials.
 import { Hono, type Context } from "hono";
 import type { Env } from "../env";
 import { createAuth, type Exec } from "../auth";
-import { activeKeys, issue, remaining, perDay, PassError, TOKEN_TYPE, MAX_BATCH } from "./issuer";
+import { activeKeys, issue, remaining, perDay, passesEnabled, PassError, TOKEN_TYPE, MAX_BATCH } from "./issuer";
 import { b64u, unb64u } from "./rsa";
 
 type C = Context<{ Bindings: Env }>;
@@ -61,6 +62,8 @@ export async function directory(env: Env) {
 
 export function passRoutes() {
   const r = new Hono<{ Bindings: Env }>();
+
+  r.use("/*", async (c, next) => (passesEnabled(c.env) ? next() : c.json({ error: "not_found" }, 404)));
 
   r.options("/*", (c) => {
     const h = cors(c);

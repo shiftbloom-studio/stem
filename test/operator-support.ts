@@ -17,31 +17,36 @@ export const browser = (env: Env) => new Browser(env, `198.51.100.${nextIp++}`);
 export const db = (env: Env) => env.DB as unknown as DatabaseSync;
 export const rows = <T>(env: Env, q: string, ...p: unknown[]) => db(env).prepare(q).all(...(p as never[])) as T[];
 
-/** A software passkey: a P-256 key stored the way the passkey plugin stores it, so the real WebAuthn check runs. */
+/** A software passkey, P-256 or ML-DSA-44, stored the way the passkey plugin stores it, so the real WebAuthn check runs. */
 export class SoftPasskey {
   id = b64u(randomBytes(16));
   private key: KeyObject;
   private counter = 0;
-  constructor(env: Env, userId: string) {
-    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  constructor(env: Env, userId: string, private alg: "ES256" | "ML-DSA-44" = "ES256") {
+    const { privateKey, publicKey } = alg === "ES256" ? generateKeyPairSync("ec", { namedCurve: "P-256" }) : generateKeyPairSync("ml-dsa-44");
     this.key = privateKey;
-    const jwk = publicKey.export({ format: "jwk" });
-    const cose = Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x!, "base64url"), Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y!, "base64url")]);
+    const jwk = publicKey.export({ format: "jwk" }) as { x?: string; y?: string; pub?: string };
+    // ML-DSA-44: {1: 7 (AKP), 3: -48, -1: pub (1312 bytes)}
+    const cose = alg === "ML-DSA-44" ? Buffer.concat([Buffer.from([0xa3, 0x01, 0x07, 0x03, 0x38, 0x2f, 0x20, 0x59, 0x05, 0x20]), Buffer.from(jwk.pub!, "base64url")]) : Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x!, "base64url"), Buffer.from([0x22, 0x58, 0x20]), Buffer.from(jwk.y!, "base64url")]);
     db(env).prepare(`insert into "passkey" ("id", "name", "publicKey", "userId", "credentialID", "counter", "deviceType", "backedUp", "transports", "createdAt") values (?, ?, ?, ?, ?, 0, 'singleDevice', 0, 'internal', ?)`)
       .run(crypto.randomUUID(), "Test key", cose.toString("base64"), userId, this.id, new Date().toISOString());
   }
   async signIn(b: Browser) {
+    const r = await this.attempt(b);
+    expect(r.status).toBe(200);
+    return r;
+  }
+  /** One sign-in, whatever stem answers. */
+  async attempt(b: Browser) {
     const opts = await b.fetch("/api/auth/passkey/generate-authenticate-options");
     const { challenge } = (await opts.json()) as { challenge: string };
     const clientData = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge, origin: ORIGIN, crossOrigin: false }));
     const count = Buffer.alloc(4); count.writeUInt32BE(++this.counter);
     const authData = Buffer.concat([createHash("sha256").update(new URL(ORIGIN).hostname).digest(), Buffer.from([0x01 | 0x04]), count]);
-    const signature = sign("sha256", Buffer.concat([authData, createHash("sha256").update(clientData).digest()]), this.key);
-    const r = await b.json("/api/auth/passkey/verify-authentication", {
+    const signature = sign(this.alg === "ES256" ? "sha256" : null, Buffer.concat([authData, createHash("sha256").update(clientData).digest()]), this.key);
+    return b.json("/api/auth/passkey/verify-authentication", {
       response: { id: this.id, rawId: this.id, type: "public-key", clientExtensionResults: {}, response: { clientDataJSON: b64u(clientData), authenticatorData: b64u(authData), signature: b64u(signature) } },
     });
-    expect(r.status).toBe(200);
-    return r;
   }
 }
 

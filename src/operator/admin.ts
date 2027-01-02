@@ -222,7 +222,7 @@ export function createAdmin(env: Env, exec: Exec | undefined, operator: Operator
       const p = await personOf(userId);
       if (!p || typeof passkeyId !== "string" || !ID.test(passkeyId)) return fail("not_found");
       // The dashboard needs a passkey, so removing the operator's own last one would lock them out.
-      if (p.user.id === operator.userId && p.passkeys.length <= 1 && p.passkeys.some((k) => k.id === passkeyId)) return fail("own_last_passkey");
+      if (p.user.id === operator.userId && p.passkeys.some((k) => k.id === passkeyId) && read.isLastUsablePasskey(p.passkeys, passkeyId)) return fail("own_last_passkey");
       if (!(await svc.removePasskey(auth(), p.user.id, passkeyId))) return fail("already_gone");
       await log({ action: "person.passkey.remove", targetType: "person", targetId: p.user.id, summary: "Removed a passkey", detail: { passkey: short(passkeyId) } });
       return { ok: true as const };

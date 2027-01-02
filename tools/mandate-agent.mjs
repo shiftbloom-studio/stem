@@ -5,11 +5,11 @@
 // Also usable as a module (import { assignMandate, derive, proof, headers } from "./mandate-agent.mjs").
 //
 //   node tools/mandate-agent.mjs assign --stem https://stem.example.com --mandate <the ID the person gave you> \
-//        [--alg ML-DSA-65|ML-DSA-44|ML-DSA-87|EdDSA] --out agent.json
+//        [--alg ML-DSA-65|ML-DSA-44|ML-DSA-87] --out agent.json
 //   node tools/mandate-agent.mjs derive --from agent.json --out sub.json --actions upload --prefix screens/2026-11/ --ttl 600
 //   node tools/mandate-agent.mjs call --from sub.json --method POST --url https://drop.example.com/api/upload?filename=screens/2026-11/a.png --file a.png
 //
-// The older way, where the agent proposes the terms itself (EdDSA keys only):
+// The older way, where the agent proposes the terms itself:
 //   node tools/mandate-agent.mjs request --stem https://stem.example.com --app https://drop.example.com \
 //        --actions upload,list,delete --prefix screens/ --max-bytes 50000000 --ttl 86400 --depth 2 \
 //        --budget-bytes 200000000 --purpose "Publish tonight's screenshots" --out agent.json
@@ -27,18 +27,23 @@ const b64u = (b) => Buffer.from(b).toString("base64url");
 const sha256 = async (s) => b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 const now = () => Math.floor(Date.now() / 1000);
 
-/** The JWS algorithm of a public JWK: Ed25519, P-256 or ML-DSA (FIPS 204, kty AKP). */
-export const algOf = (jwk) => (jwk.kty === "AKP" ? jwk.alg : jwk.kty === "EC" ? "ES256" : "EdDSA");
+/** The JWS algorithm of a public JWK. Mandates take ML-DSA keys only (FIPS 204, kty AKP). */
+export const algOf = (jwk) => {
+  if (jwk.kty !== "AKP") throw new Error("mandates need an ML-DSA key: ask for a new mandate with a new key");
+  return jwk.alg;
+};
 
-/** A new key for an agent or sub-agent: Ed25519 by default, or ML-DSA-44/65/87. Returns public and private JWKs. */
-export async function newKey(alg = "EdDSA") {
+/** A new key for an agent or sub-agent: ML-DSA-65 by default, or ML-DSA-44/87. Returns public and private JWKs. */
+export async function newKey(alg = "ML-DSA-65") {
+  if (!["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"].includes(alg)) throw new Error(`mandates need an ML-DSA key, not ${alg}`);
   const { publicKey, privateKey } = await generateKeyPair(alg, { extractable: true });
   return { pub: await exportJWK(publicKey), priv: await exportJWK(privateKey) };
 }
 
 /** The signed request an agent sends to POST {stem}/api/auth/mandates/request. */
 export async function requestJwt(key, terms) {
-  return new SignJWT(terms).setProtectedHeader({ alg: "EdDSA", typ: REQUEST_TYP, jwk: key.pub }).setIssuedAt().sign(await importJWK(key.priv, "EdDSA"));
+  const alg = algOf(key.pub);
+  return new SignJWT(terms).setProtectedHeader({ alg, typ: REQUEST_TYP, jwk: key.pub }).setIssuedAt().sign(await importJWK(key.priv, alg));
 }
 
 /** Asks stem for a mandate. Resolves with what to show the person (approve_url, user_code) and a wait() for the result. */
@@ -171,7 +176,7 @@ async function main() {
   if (cmd === "assign") {
     // The key is written before anything is sent, so a second run after a crash asks with the same key.
     const out = a.out || "agent.json";
-    if (!a.stem || !a.mandate) { console.error("usage: mandate-agent.mjs assign --stem <url> --mandate <id> [--alg ML-DSA-65|ML-DSA-44|ML-DSA-87|EdDSA] --out agent.json"); process.exit(2); }
+    if (!a.stem || !a.mandate) { console.error("usage: mandate-agent.mjs assign --stem <url> --mandate <id> [--alg ML-DSA-65|ML-DSA-44|ML-DSA-87] --out agent.json"); process.exit(2); }
     let key;
     try { key = JSON.parse(readFileSync(out, "utf8")).key; } catch { key = undefined; }
     if (!key) { key = await newKey(String(a.alg || "ML-DSA-65")); writeFileSync(out, JSON.stringify({ chain: [], key }), { mode: 0o600 }); }

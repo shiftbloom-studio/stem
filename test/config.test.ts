@@ -31,14 +31,14 @@ describe("validateEnv: a good deploy", () => {
     expect(v).toMatchObject({ ok: true, errors: [], warnings: [] });
   });
   it("treats empty strings like unset (the deploy template renders empty variables)", () => {
-    const empty = Object.fromEntries(["OPERATOR_TOKEN", "ORG_ROLES", "RESOURCES", "TURNSTILE_SITE_KEY", "MANDATE_APPS", "PASS_ORIGINS", "PASSES_PER_DAY", "SEALED_APPS", "NOTIFY_NEW_PASSKEY", "LEGAL"].map((k) => [k, ""]));
+    const empty = Object.fromEntries(["OPERATOR_TOKEN", "ORG_ROLES", "RESOURCES", "TURNSTILE_SITE_KEY", "MANDATE_APPS", "PASS_ORIGINS", "PASSES_PER_DAY", "SEALED_APPS", "NOTIFY_NEW_PASSKEY", "PQ_PASSKEYS_ONLY", "LEGAL"].map((k) => [k, ""]));
     expect(validateEnv(base(empty))).toMatchObject({ ok: true, errors: [], warnings: [] });
   });
   it("accepts every option set correctly", () => {
     const v = validateEnv(base({
       OPERATOR_TOKEN: "o".repeat(32), TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET: "secret", RESOURCES: "https://api.example.test/v1, https://b.example.test",
       PASS_ORIGINS: "https://convert.example.test,http://localhost:5173", PASSES_PER_DAY: "10", LEGAL, MANDATE: {}, MANDATE_APPS: APPS, ORG_ROLES: "Dispatcher, pilot,admin",
-      SEALED_APPS: "drop,leaf", PAIRWISE_SECRET: SECRET, SECRETS_KEK: KEK, SECRETS_KEK_PREVIOUS: KEK, NOTIFY_NEW_PASSKEY: "true",
+      SEALED_APPS: "drop,leaf", PAIRWISE_SECRET: SECRET, SECRETS_KEK: KEK, SECRETS_KEK_PREVIOUS: KEK, NOTIFY_NEW_PASSKEY: "true", PQ_PASSKEYS_ONLY: "true",
       POSTHOG_KEY: "phc_abcdefghijkl", POSTHOG_HOST: "https://eu.i.posthog.com/",
     }));
     expect(v).toMatchObject({ ok: true, errors: [], warnings: [] });
@@ -75,6 +75,7 @@ describe("validateEnv: tolerated misconfiguration", () => {
     ["SECRETS_KEK_PREVIOUS not 32 bytes", { SECRETS_KEK: KEK, SECRETS_KEK_PREVIOUS: "nope" }, "SECRETS_KEK_PREVIOUS", null],
     ["NOTIFY_NEW_PASSKEY yes", { NOTIFY_NEW_PASSKEY: "yes" }, "NOTIFY_NEW_PASSKEY", "passkeyNotice"],
     ["NOTIFY_NEW_PASSKEY True", { NOTIFY_NEW_PASSKEY: "True" }, "NOTIFY_NEW_PASSKEY", "passkeyNotice"],
+    ["PQ_PASSKEYS_ONLY yes", { PQ_PASSKEYS_ONLY: "yes" }, "PQ_PASSKEYS_ONLY", null],
     ["POSTHOG_HOST not https", { POSTHOG_HOST: "http://ph.example.test" }, "POSTHOG_HOST", "analytics"],
   ];
   it.each(cases)("%s", (_label, extra, name, feature) => {
@@ -86,9 +87,9 @@ describe("validateEnv: tolerated misconfiguration", () => {
     for (const i of w) expect(Object.keys(i).sort()).toEqual(["name", "rule"]);
     if (feature) expect(v.features[feature as keyof typeof v.features]).toBe(false);
   });
-  it("PASSES_PER_DAY out of range falls back to the default, so passes stay on", () => {
-    expect(validateEnv(base({ PASSES_PER_DAY: "5000" })).features.passes).toBe(true);
-    expect(validateEnv(base({ PASSES_PER_DAY: "0" })).features.passes).toBe(false);
+  it("PASSES_PER_DAY unset or out of range leaves passes off", () => {
+    for (const v of [undefined, "", "0", "5000"]) expect(validateEnv(base({ PASSES_PER_DAY: v })).features.passes).toBe(false);
+    expect(validateEnv(base({ PASSES_PER_DAY: "50" })).features.passes).toBe(true);
   });
   it("a path on STEM_URL is a warning that names the audience", () => {
     expect(validateEnv(base({ STEM_URL: "https://stem.test/app" })).warnings[0].rule).toContain("directory audience");
@@ -136,9 +137,9 @@ describe("validateEnv: warnings", () => {
 
 describe("validateEnv: features and memo", () => {
   it("lists what is on", () => {
-    expect(validateEnv(base()).features).toEqual({ mandates: false, passes: true, legal: false, turnstile: false, operatorApi: false, email: true, sealedApps: false, secrets: false, analytics: false, passkeyNotice: false });
-    const f = validateEnv(base({ PASSES_PER_DAY: "0", OPERATOR_TOKEN: "o".repeat(32), SECRETS_KEK: KEK, LEGAL, NOTIFY_NEW_PASSKEY: "true" })).features;
-    expect(f).toMatchObject({ passes: false, operatorApi: true, secrets: true, legal: true, passkeyNotice: true });
+    expect(validateEnv(base()).features).toEqual({ mandates: false, passes: false, legal: false, turnstile: false, operatorApi: false, email: true, sealedApps: false, secrets: false, analytics: false, passkeyNotice: false });
+    const f = validateEnv(base({ PASSES_PER_DAY: "50", OPERATOR_TOKEN: "o".repeat(32), SECRETS_KEK: KEK, LEGAL, NOTIFY_NEW_PASSKEY: "true" })).features;
+    expect(f).toMatchObject({ passes: true, operatorApi: true, secrets: true, legal: true, passkeyNotice: true });
   });
   it("answers from the memo for the same env object", () => {
     const env = base();

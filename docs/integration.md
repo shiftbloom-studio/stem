@@ -76,7 +76,7 @@ stem's session cookie stays on stem's own host. Apps keep their own session (for
 
 ## 3. Verify access tokens
 
-Access tokens are EdDSA (Ed25519) JWTs with `typ: at+jwt`, valid for 10 minutes. Verify with the JWKS from discovery, `iss` = the issuer and `aud` = your resource.
+Access tokens are ML-DSA-65 (FIPS 204) JWTs with `typ: at+jwt`, valid for 10 minutes and about 5 KB long. Verify with the JWKS from discovery, `algorithms: ["ML-DSA-65"]`, `iss` = the issuer and `aud` = your resource. Your runtime needs ML-DSA in WebCrypto: Node 24.7 or newer, or Workers with the `webcrypto_modern_algorithms` compatibility flag. Keep the access token on your server (it is too large for a cookie).
 
 | Claim | Meaning |
 | --- | --- |

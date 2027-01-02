@@ -9,6 +9,8 @@
 //
 // One key per statement and UTC day. Today's key signs; apps accept today's and yesterday's, so a pass
 // lives for one to two days and lists of spent passes stay short.
+//
+// Blind RSA is not post-quantum and RFC 9578 has no token type that is, so passes are off unless PASSES_PER_DAY is set.
 import type { Env } from "../env";
 import { query } from "../db";
 import { b64u, unb64u, blindSign, loadPrivateKey, generateTokenKey, sha256, type PrivateKey } from "./rsa";
@@ -19,16 +21,16 @@ export const TOKEN_TYPE = 0x0002;
 /** Blind RSA 2048: token request = type (2) + truncated key id (1) + blinded message (256). */
 const NK = 256;
 const REQUEST_BYTES = 2 + 1 + NK;
-/** Passes per account and UTC day, unless PASSES_PER_DAY says otherwise. */
-export const DEFAULT_PER_DAY = 50;
 /** Most passes one request can ask for. */
 export const MAX_BATCH = 50;
 const DAY_MS = 24 * 3600 * 1000;
 
-export const perDay = (env: Env) => {
+/** Passes per account and UTC day, from PASSES_PER_DAY. 0, also when it is unset or no valid number, means passes are off. */
+export const perDay = (env: Pick<Env, "PASSES_PER_DAY">) => {
   const n = Number(env.PASSES_PER_DAY);
-  return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : DEFAULT_PER_DAY;
+  return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0;
 };
+export const passesEnabled = (env: Pick<Env, "PASSES_PER_DAY">) => perDay(env) > 0;
 export const epochOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const epochStart = (epoch: string) => Date.parse(`${epoch}T00:00:00Z`);
 
