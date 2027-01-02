@@ -26,7 +26,7 @@ All notable changes to this project are listed here.
 
 - Every page is dark, in calm blues, with Outfit for headings and Source Serif 4 for text. Fonts now come from jsDelivr only, still through stem's own origin.
 - People ask by email for their account to be deleted, at the address in `LEGAL`, and an operator deletes it under `/operator`. The button on the account page is gone and `POST /api/auth/delete-user` answers 404. The privacy policy (English and German) says so.
-- New look for the account, the operator dashboard and every other page: a side bar with the areas, an open request on top in amber, counts that link to their area, and lists in place of boxes. On phones the areas are a bar on top. Links and forms work as before.
+- New look for the account, the operator dashboard and every other page: a side bar with the areas, an open request on top, counts that link to their area, and lists in place of boxes. On phones the areas are a bar on top. Links and forms work as before.
 
 ### Upgrade notes
 - Apply the D1 migration `0011_passkey_reset` before deploying.

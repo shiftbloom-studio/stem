@@ -36,6 +36,11 @@ const WHITE: RGB = [255, 255, 255];
 describe("contrast (WCAG AA)", () => {
   const text: [string, RGB, RGB][] = [
     ["ink on paper", solid("ink"), paper],
+    ["running text on paper", solid("text"), paper],
+    ["running text on panel", solid("text"), solid("warm")],
+    ["running text on field", solid("text"), solid("field")],
+    ["running text on a good state", solid("text"), solid("tint")],
+    ["running text on a failure", solid("text"), solid("bad-bg")],
     ["ink on panel", solid("ink"), solid("warm")],
     ["ink on field", solid("ink"), solid("field")],
     ["ink on a good state", solid("ink"), solid("tint")],
@@ -65,8 +70,10 @@ describe("contrast (WCAG AA)", () => {
   const nonText: [string, RGB, RGB][] = [
     ["focus ring on paper", solid("focus"), paper],
     ["focus ring on panel", solid("focus"), solid("warm")],
-    ["button outline on paper", solid("edge"), paper],
-    ["button outline on panel", solid("edge"), solid("warm")],
+    ["button outline on paper", solid("btn-edge"), paper],
+    ["button outline on panel", solid("btn-edge"), solid("warm")],
+    ["quiet button outline on paper", solid("edge"), paper],
+    ["quiet button outline on panel", solid("edge"), solid("warm")],
     ["ghost outline on paper", solid("ink"), paper],
     ["input border on field", solid("edge"), solid("field")],
     ["input border on paper", solid("edge"), paper],
@@ -94,14 +101,37 @@ describe("contrast (WCAG AA)", () => {
     ["focus ring in a dark block", at(dark, "focus"), solid("deep"), 3],
     ["side bar", at(dark, "ink"), solid("rail"), 4.5],
     ["side bar, who is signed in", at(rail, "ink60"), solid("rail"), 4.5],
-    ["side bar, current area", at(dark, "ink"), at(rail, "warm"), 4.5],
+    ["side bar, current area", at(dark, "ink"), solid("deep"), 4.5],
+    ["chosen filter or page", solid("ink"), solid("tint"), 4.5],
+    ["outline of the chosen filter or page", solid("acc"), solid("tint"), 3],
+    ["the dot of a good state", solid("act"), solid("tint"), 3],
   ])("%s is readable", (_n, fg, bg, least) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(least);
   });
-  it("the counts are readable on every shade", () => {
-    const shades = [...kitCss.matchAll(/--bg:(#[0-9A-Fa-f]{6});--fg:(#[0-9A-Fa-f]{6})/g)];
-    expect(shades.length).toBeGreaterThanOrEqual(9);
-    for (const [, bg, fg] of shades) expect(ratio(rgb(fg), rgb(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  // The counts: the first one sits on the button blue, the others on the deep blue, and a linked one lifts under the pointer.
+  it.each<[string, RGB, RGB]>([
+    ["a count", WHITE, solid("deep")],
+    ["a count under the pointer", WHITE, solid("deep-hover")],
+    ["the first count", WHITE, solid("btn")],
+    ["the first count under the pointer", WHITE, solid("btn-hover")],
+    ["the line under a count", solid("on-deep"), solid("deep")],
+    ["the line under a count, under the pointer", solid("on-deep"), solid("deep-hover")],
+  ])("%s is readable", (_n, fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("wires the counts to the tokens", () => {
+    expect(kitCss).toMatch(/\.stat\{--bg:var\(--deep\);--fg:#FFFFFF;/);
+    expect(kitCss).toMatch(/\.stat:first-child\{--bg:var\(--btn\)\}/);
+    expect(kitCss).toMatch(/a\.stat:hover\{--bg:var\(--deep-hover\)\}/);
+    expect(kitCss).toMatch(/a\.stat:first-child:hover\{--bg:var\(--btn-hover\)\}/);
+    expect(kitCss).toMatch(/\.stat \.delta\{[^}]*color:var\(--on-deep\)\}\n\.stat:first-child \.delta\{color:inherit\}/);
+    expect(kitCss).toMatch(/\.op-nav a\[aria-current=page\]\{background:var\(--warm\)/);
+    expect(kitCss).toMatch(/\n\.rail\{[^}]*--warm:var\(--deep\);/);
+  });
+  // A note of caution has its own two colours, outside the tokens.
+  it("a note of caution is readable", () => {
+    const m = kitCss.match(/\.warnbox\{background:(#[0-9A-Fa-f]{6});color:(#[0-9A-Fa-f]{6});/)!;
+    expect(ratio(rgb(m[2]), rgb(m[1]))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("keeps every button state visibly different", () => {

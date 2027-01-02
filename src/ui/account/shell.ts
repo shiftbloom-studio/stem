@@ -60,7 +60,7 @@ details.more[open]>summary{margin-bottom:var(--s3)}
 .summary-box{padding:20px var(--s5) 22px;margin:0}
 .summary-box p{margin:0;font-size:17px;line-height:1.5}
 .summary-box h2{margin-bottom:var(--s2)}
-fieldset.fld.group{border:1px solid var(--edge);border-radius:6px;padding:var(--s4);min-width:0}
+fieldset.fld.group{border:1px solid var(--line);border-radius:6px;padding:var(--s4);min-width:0}
 fieldset.fld.group>legend{padding:0 var(--s2);font:600 16px/1.3 var(--sans)}
 .check .small{margin:0}
 progress.meter{display:block;width:100%;max-width:24em;height:8px;margin-top:var(--s2);appearance:none;border:0;border-radius:999px;background:var(--tint);overflow:hidden}
