@@ -7,6 +7,7 @@
 //   names the app in its binding props instead of a token.
 import { Hono, type Context } from "hono";
 import { jwtVerify, createLocalJWKSet, type JSONWebKeySet } from "jose";
+import { SIGNING_ALGS } from "./signing";
 import type { Env } from "./env";
 import { createAuth, directoryAudience, DIRECTORY_SCOPE, type Auth } from "./auth";
 import { isRole, roleNames } from "./roles";
@@ -223,7 +224,7 @@ export function apiRoutes() {
     let clientId: string;
     try {
       const jwks = (await c.get("auth").api.getJwks()) as unknown as JSONWebKeySet;
-      const { payload } = await jwtVerify(token, createLocalJWKSet(jwks), { issuer: new URL(c.env.STEM_URL).origin, audience: directoryAudience(c.env), algorithms: ["EdDSA", "ML-DSA-65"] });
+      const { payload } = await jwtVerify(token, createLocalJWKSet(jwks), { issuer: new URL(c.env.STEM_URL).origin, audience: directoryAudience(c.env), algorithms: [...SIGNING_ALGS] });
       const scopes = String(payload.scope || "").split(" ");
       // Client-credentials tokens only: sub is the client itself, never a user.
       if (!scopes.includes(DIRECTORY_SCOPE) || !payload.client_id || payload.sub !== payload.client_id) return err(c, 403, "insufficient_scope");

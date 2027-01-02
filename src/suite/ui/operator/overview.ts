@@ -29,7 +29,7 @@ export function overviewPage(b: Base, d: Data) {
     stat({ label: "Teams", value: count(d.orgs), delta: week(d.orgsWeek), href: "/operator/orgs" }),
     stat({ label: "Clients", value: count(d.clients), delta: `${plural(d.apps, "app")} · ${week(d.clientsWeek)}`, href: "/operator/apps" }),
     stat({ label: "Sessions", value: count(d.live), delta: `live · ${week(d.liveWeek)}`, title: "Signed-out sessions are deleted, so this counts the ones still open." }),
-    stat({ label: "Passes today", value: count(d.passesToday), delta: `${count(d.passesWeek)} in 7 days` }),
+    ...(d.passes ? [stat({ label: "Passes today", value: count(d.passes.today), delta: `${count(d.passes.week)} in 7 days` })] : []),
     ...(d.mandates ? [stat({ label: "Agents", value: count(d.mandates.active), delta: `active · ${week(d.mandates.week)}` })] : []),
   ];
   const sub = `${plural(d.people, "person", "people")} in ${plural(d.orgs, "team")}, signing in through ${plural(d.clients, "client")}.`;

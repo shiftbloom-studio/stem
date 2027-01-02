@@ -1,5 +1,5 @@
 // SIGNING_ALG=ML-DSA-65 signed by Better Auth itself (jwt plugin + oauth-provider): JWKS, code flow, client credentials,
-// userinfo, introspect, revoke, end-session and rotation. The staged EdDSA/ML-DSA-65 states are in signing-staged.test.ts,
+// userinfo, introspect, revoke, end-session and rotation. The staged ML-DSA-65/ML-DSA-87 states are in signing-staged.test.ts,
 // the fail-closed guard in signing-closed.test.ts. Node only (jose has ML-DSA natively); workerd runs are in the spike report.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createLocalJWKSet, jwtVerify, decodeProtectedHeader } from "jose";
@@ -10,11 +10,11 @@ import { signingAlgs, jwksOptions } from "../src/signing";
 import type { Env } from "../src/env";
 
 describe("SIGNING_ALG parsing", () => {
-  it("defaults to EdDSA, takes a list and refuses typos", () => {
-    expect(signingAlgs({})).toEqual(["EdDSA"]);
-    expect(signingAlgs({ SIGNING_ALG: "ML-DSA-65, EdDSA" })).toEqual(["ML-DSA-65", "EdDSA"]);
-    expect(() => signingAlgs({ SIGNING_ALG: "ML-DSA-66" })).toThrow(/unsupported/);
-    expect(jwksOptions({ SIGNING_ALG: "EdDSA,ML-DSA-65" }).keyPairConfigs).toEqual([{ alg: "ML-DSA-65" }]);
+  it("defaults to ML-DSA-65, takes a list and refuses typos and classical algorithms", () => {
+    expect(signingAlgs({})).toEqual(["ML-DSA-65"]);
+    expect(signingAlgs({ SIGNING_ALG: "ML-DSA-87, ML-DSA-65" })).toEqual(["ML-DSA-87", "ML-DSA-65"]);
+    for (const bad of ["ML-DSA-66", "EdDSA", "ML-DSA-65,EdDSA", "ES256", "RS256"]) expect(() => signingAlgs({ SIGNING_ALG: bad })).toThrow(/unsupported/);
+    expect(jwksOptions({ SIGNING_ALG: "ML-DSA-65,ML-DSA-87" }).keyPairConfigs).toEqual([{ alg: "ML-DSA-87" }]);
   });
 });
 

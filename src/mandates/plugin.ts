@@ -15,12 +15,14 @@ import { MANDATE_TYP, ML_DSA, MandateError, parseRights, rootChallenge, verifyHu
 import { query } from "../db";
 import { audit, type AuditEntry } from "../operator/audit";
 import { keyWords } from "./words";
-import { AGENT_CLIENT, POLL_INTERVAL_S, agentAlg, agentProof, newDeviceCode, oauthError, sha256b64u } from "./device-grant";
+import { AGENT_ALGS, AGENT_CLIENT, AGENT_KEY_NEEDED, POLL_INTERVAL_S, agentAlg, agentProof, newDeviceCode, oauthError, publicAgentJwk, sha256b64u } from "./device-grant";
 
 export const REQUEST_TYP = "mandate-request+jwt";
 /** How long a person has to approve a request. */
 export const REQUEST_TTL_S = 600;
 export const MAX_TTL_S = 60 * 60 * 24 * 30;
+/** Longest request JWT. Key and signature of an ML-DSA-87 agent alone take about 10 KB of it. */
+const MAX_REQUEST_CHARS = 32_768;
 export const MAX_DEPTH = 4;
 /** How long a mandate the person wrote waits for an agent to ask for it. */
 export const DRAFT_TTL_S = 24 * 3600;
@@ -157,9 +159,9 @@ async function pairwiseHosts(db: Db): Promise<Set<string>> {
   return hosts;
 }
 
-/** A passkey whose key stem can't put into a mandate: an unknown key type, or ML-DSA on a runtime without it. */
+/** A passkey whose key stem can't put into a mandate: not an ML-DSA key, or ML-DSA on a runtime without it. */
 export class UnsupportedPasskey extends Error {}
-const UNSUPPORTED = "This passkey can't sign mandates yet. Use another passkey.";
+const UNSUPPORTED = "This passkey can't sign mandates. Use a post-quantum (ML-DSA) passkey.";
 
 /** COSE algorithm ids of ML-DSA (COSE label 3 of an AKP key). */
 const COSE_ML_DSA: Record<number, (typeof ML_DSA)[number]> = { [-48]: "ML-DSA-44", [-49]: "ML-DSA-65", [-50]: "ML-DSA-87" };
@@ -194,11 +196,11 @@ const mlDsaSupported = new Set<string>();
 /** Tests only: forget what this isolate learned about ML-DSA support. */
 export const resetMlDsaSupport = () => mlDsaSupported.clear();
 
-/** The passkey's key as a JWK, if this runtime can verify it: ML-DSA needs WebCrypto support (on Workers the
- * webcrypto_modern_algorithms flag). Any import error means not supported. Throws UnsupportedPasskey otherwise. */
+/** The passkey's key as a JWK, if it is ML-DSA and this runtime can verify it: that needs WebCrypto support (on Workers
+ * the webcrypto_modern_algorithms flag). Any import error means not supported. Throws UnsupportedPasskey otherwise. */
 async function mandateKey(stored: string): Promise<JWK> {
   const jwk = coseToJwk(stored);
-  if (jwk.kty !== "AKP") return jwk;
+  if (jwk.kty !== "AKP") throw new UnsupportedPasskey("only ML-DSA passkeys sign mandates");
   const alg = jwk.alg as string;
   if (!mlDsaSupported.has(alg)) {
     const ok = await crypto.subtle.importKey("jwk", jwk as JsonWebKey, { name: alg }, false, ["verify"]).then(() => true, () => false);
@@ -314,21 +316,17 @@ export const mandates = (env: Env) =>
       /** An agent asks for a mandate. No session: the request is a JWT signed by the agent's own key. */
       requestMandate: createAuthEndpoint("/mandates/request", { method: "POST" }, async (ctx) => {
         if (!mandatesEnabled(env)) throw new APIError("NOT_FOUND", { message: "mandates are not enabled here" });
-        const jwt = str((ctx.body as { request?: unknown })?.request, 16_384);
+        const jwt = str((ctx.body as { request?: unknown })?.request, MAX_REQUEST_CHARS);
         if (!jwt) throw bad("send {request: <JWT signed by the agent key, with the public key in the jwk header>}");
         let header;
         try { header = decodeProtectedHeader(jwt); } catch { throw bad("request is not a JWT"); }
         if (header.typ !== REQUEST_TYP) throw bad(`request typ must be ${REQUEST_TYP}`);
-        const { payload, protectedHeader } = await jwtVerify(jwt, EmbeddedJWK, { typ: REQUEST_TYP, algorithms: ["EdDSA", "ES256"], maxTokenAge: 300, clockTolerance: 30 }).catch((e) => {
+        const { payload, protectedHeader } = await jwtVerify(jwt, EmbeddedJWK, { typ: REQUEST_TYP, algorithms: [...AGENT_ALGS], maxTokenAge: 300, clockTolerance: 30 }).catch((e) => {
           throw bad(`request signature: ${(e as Error).message}`);
         });
         // Only the public members of the key are kept and signed into the mandate, whatever else the header carried.
-        const sentJwk = protectedHeader.jwk as JWK;
-        const agentJwk: JWK | null =
-          sentJwk.kty === "OKP" && sentJwk.crv === "Ed25519" && typeof sentJwk.x === "string" ? { kty: "OKP", crv: "Ed25519", x: sentJwk.x }
-          : sentJwk.kty === "EC" && sentJwk.crv === "P-256" && typeof sentJwk.x === "string" && typeof sentJwk.y === "string" ? { kty: "EC", crv: "P-256", x: sentJwk.x, y: sentJwk.y }
-          : null;
-        if (!agentJwk) throw bad("the agent key must be Ed25519 or P-256");
+        const agentJwk = publicAgentJwk(protectedHeader.jwk as JWK);
+        if (!agentJwk) throw bad(AGENT_KEY_NEEDED);
         const terms = parseTerms(mandateApps(env), payload as Record<string, unknown>);
         const db = ctx.context.adapter as unknown as Db;
         // A mandate names the person by stem's shared user id. Sealed apps (src/sealed.ts) must never see it.
@@ -380,7 +378,7 @@ export const mandates = (env: Env) =>
         if (!passkeys.length) throw bad("Add a passkey to your account first. A mandate is signed with one.", "NO_PASSKEY");
         // Offer only passkeys whose signature can go into a mandate here.
         const usable = (await Promise.all(passkeys.map((p) => mandateKey(p.publicKey).then(() => p, () => null)))).filter((p): p is PasskeyRow => !!p);
-        if (!usable.length) throw bad("Your passkeys can't sign mandates yet. Add another passkey, for example on another device.", "UNSUPPORTED_PASSKEY");
+        if (!usable.length) throw bad("Your passkeys can't sign mandates. Add a post-quantum (ML-DSA) passkey, for example with a password manager that makes them.", "UNSUPPORTED_PASSKEY");
         const terms = JSON.parse(row.terms) as RequestTerms;
         const now = Math.floor(Date.now() / 1000);
         const origin = new URL(env.STEM_URL).origin;

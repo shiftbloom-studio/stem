@@ -17,7 +17,7 @@ import { propsApp } from "../gateway";
 import { createAdmin, type Admin } from "./admin";
 import { adminApp, adminAudience, checkOperator, noteEntry, type Operator } from "./operators";
 import { mutationLimit } from "./limit";
-import { verificationKeys } from "../signing";
+import { SIGNING_ALGS, verificationKeys } from "../signing";
 
 /** Every Admin method by name. A change counts toward the operator session's limit of changes per minute. */
 const METHODS = {
@@ -60,7 +60,7 @@ async function operatorOf(env: Env, exec: Exec | undefined, app: string, token: 
   try {
     // Checking a signature must never create a key, so the keys are read as they are (src/signing.ts).
     const jwks = (await verificationKeys(auth, now)) as unknown as JSONWebKeySet;
-    claims = (await jwtVerify(token, createLocalJWKSet(jwks), { issuer: new URL(env.STEM_URL).origin, audience: adminAudience(env), algorithms: ["EdDSA", "ML-DSA-65"], typ: "at+jwt" })).payload;
+    claims = (await jwtVerify(token, createLocalJWKSet(jwks), { issuer: new URL(env.STEM_URL).origin, audience: adminAudience(env), algorithms: [...SIGNING_ALGS], typ: "at+jwt" })).payload;
   } catch {
     return no;
   }

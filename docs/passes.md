@@ -6,9 +6,11 @@ It works like a cinema ticket. stem checks your account at the box office and ha
 
 Technically, stem is a [Privacy Pass](https://www.rfc-editor.org/rfc/rfc9576) issuer for token type 2, publicly verifiable blind RSA ([RFC 9578](https://www.rfc-editor.org/rfc/rfc9578), [RFC 9474](https://www.rfc-editor.org/rfc/rfc9474)). Any library that speaks that, such as [`@cloudflare/privacypass-ts`](https://github.com/cloudflare/privacypass-ts), works with it.
 
+**Passes are off unless you set `PASSES_PER_DAY`.** Blind RSA is not a post-quantum signature: a large quantum computer could forge passes. What it could not do is find out who took a pass, because the blinding hides that from stem however much it computes. RFC 9578 has no post-quantum token type yet. While passes are off, the directory and `/api/passes/*` answer 404 and stem makes no RSA key.
+
 ## What a pass says
 
-"stem vouches for this request: someone signed in at stem took this pass within their daily allowance." Nothing else. Each account gets 50 passes per UTC day (`PASSES_PER_DAY`), across all apps.
+"stem vouches for this request: someone signed in at stem took this pass within their daily allowance." Nothing else. Each account gets as many passes per UTC day as `PASSES_PER_DAY` says, across all apps.
 
 ## The flow
 
@@ -110,7 +112,7 @@ App Workers on the same Cloudflare account should fetch the directory through a 
 | Setting | Meaning |
 | --- | --- |
 | `PASS_ORIGINS` | Origins of app pages that may fetch passes, comma separated. Without it only stem's own origin can. |
-| `PASSES_PER_DAY` | Passes per account and UTC day, default 50. |
+| `PASSES_PER_DAY` | Passes per account and UTC day, 1 to 1000, for example 50. Unset or 0 turns passes off. Set it as a variable of the Worker in the Cloudflare dashboard; deploys keep it. |
 
 Keys are generated on first use each day, stored in D1 encrypted with a key derived from `BETTER_AUTH_SECRET`, and deleted by the daily cleanup once no app accepts them.
 

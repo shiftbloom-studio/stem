@@ -161,52 +161,16 @@ export function allows(rights: Right[], call: Call): boolean {
 
 // ---------- the human proof ----------
 
-const COSE_ALG: Record<string, { import: Parameters<SubtleCrypto["importKey"]>[2]; verify: Parameters<SubtleCrypto["verify"]>[0] }> = {
-  ES256: { import: { name: "ECDSA", namedCurve: "P-256" }, verify: { name: "ECDSA", hash: "SHA-256" } },
-  EdDSA: { import: { name: "Ed25519" }, verify: { name: "Ed25519" } },
-  RS256: { import: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, verify: { name: "RSASSA-PKCS1-v1_5" } },
-  "ML-DSA-44": { import: { name: "ML-DSA-44" }, verify: { name: "ML-DSA-44" } },
-  "ML-DSA-65": { import: { name: "ML-DSA-65" }, verify: { name: "ML-DSA-65" } },
-  "ML-DSA-87": { import: { name: "ML-DSA-87" }, verify: { name: "ML-DSA-87" } },
-};
-
-/** ML-DSA passkeys (FIPS 204, COSE kty AKP). Browsers create them when the server offers ML-DSA first. */
+/** The signature algorithms of a mandate, all post-quantum (FIPS 204). They hold for passkeys (COSE kty AKP), for the keys
+ * of agents and helpers, and for stem's own signature. */
 export const ML_DSA = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
-/** What an agent's or a helper's key may sign hops and proofs of possession with. */
-export const AGENT_KEY_ALGS = ["EdDSA", "ES256", ...ML_DSA] as const;
-const isMlDsa = (alg: string) => (ML_DSA as readonly string[]).includes(alg);
+/** What stem signs the root with (SIGNING_ALG). */
+export const ROOT_ALGS = ["ML-DSA-65", "ML-DSA-87"] as const;
 
-/** ECDSA signatures in WebAuthn are DER encoded; WebCrypto wants r and s as 32 bytes each. */
-function derToRaw(der: Uint8Array): Uint8Array<ArrayBuffer> {
-  if (der[0] !== 0x30) fail("invalid_human_proof", "signature is not DER");
-  let i = 2;
-  const int = () => {
-    if (der[i] !== 0x02) fail("invalid_human_proof", "signature is not DER");
-    const len = der[i + 1];
-    let v = der.slice(i + 2, i + 2 + len);
-    i += 2 + len;
-    while (v.length > 32 && v[0] === 0) v = v.slice(1);
-    if (v.length > 32) fail("invalid_human_proof", "signature is not DER");
-    const out = new Uint8Array(32);
-    out.set(v, 32 - v.length);
-    return out;
-  };
-  const r = int(), s = int();
-  const raw = new Uint8Array(64);
-  raw.set(r);
-  raw.set(s, 32);
-  return raw;
-}
-
-const algOfJwk = (jwk: JWK) =>
-  jwk.kty === "EC" && jwk.crv === "P-256" ? "ES256"
-  : jwk.kty === "OKP" && jwk.crv === "Ed25519" ? "EdDSA"
-  : jwk.kty === "RSA" ? "RS256"
-  : jwk.kty === "AKP" && isStr(jwk.alg) && isMlDsa(jwk.alg) && isStr(jwk.pub) ? jwk.alg
-  : null;
+const algOfJwk = (jwk: JWK) => (jwk.kty === "AKP" && isStr(jwk.alg) && (ML_DSA as readonly string[]).includes(jwk.alg) && isStr(jwk.pub) ? jwk.alg : null);
 
 /** Checks a WebAuthn assertion as a signature over `challenge`: right origin and RP, user present
- * and verified (PIN or biometric), and a valid signature by the passkey. ML-DSA passkeys need a
+ * and verified (PIN or biometric), and a valid signature by an ML-DSA passkey; any other passkey is refused. Needs a
  * runtime with ML-DSA in WebCrypto (on Workers the webcrypto_modern_algorithms flag); without it the
  * proof fails with `unsupported_passkey`, never passes. */
 export async function verifyHumanProof(hp: HumanProof, challenge: string, origin: string, rpId: string): Promise<void> {
@@ -228,23 +192,15 @@ export async function verifyHumanProof(hp: HumanProof, challenge: string, origin
   if (!(flags & 0x04)) fail("invalid_human_proof", "user was not verified");
   const alg = algOfJwk(hp.jwk);
   if (!alg) fail("invalid_human_proof", "unsupported passkey type");
-  const a = COSE_ALG[alg!];
   const data = new Uint8Array(auth.length + 32);
   data.set(auth);
   data.set(await sha256(unb64u(hp.clientDataJSON)), auth.length);
-  let sig: Uint8Array<ArrayBuffer> = unb64u(hp.signature);
-  if (isMlDsa(alg!)) {
-    // The signature is raw (no DER), over the same bytes as every other WebAuthn assertion.
-    const key = await crypto.subtle.importKey("jwk", { kty: "AKP", alg, pub: hp.jwk.pub } as JsonWebKey, a.import, false, ["verify"]).catch((e) =>
-      (e as { name?: string })?.name === "NotSupportedError" ? fail("unsupported_passkey", `this runtime can't verify ${alg} passkeys`) : fail("invalid_human_proof", "the passkey key is malformed"),
-    );
-    const ok = await crypto.subtle.verify(a.verify, key, sig, data).catch(() => false);
-    if (!ok) fail("invalid_human_proof", "the passkey signature is wrong");
-    return;
-  }
-  const key = await crypto.subtle.importKey("jwk", hp.jwk as JsonWebKey, a.import, false, ["verify"]).catch(() => fail("invalid_human_proof", "the passkey key is malformed"));
-  if (alg === "ES256") sig = derToRaw(sig);
-  if (!(await crypto.subtle.verify(a.verify, key, sig, data))) fail("invalid_human_proof", "the passkey signature is wrong");
+  // The signature is raw (no DER), over the same bytes as every other WebAuthn assertion.
+  const key = await crypto.subtle.importKey("jwk", { kty: "AKP", alg, pub: hp.jwk.pub } as JsonWebKey, { name: alg! }, false, ["verify"]).catch((e) =>
+    (e as { name?: string })?.name === "NotSupportedError" ? fail("unsupported_passkey", `this runtime can't verify ${alg} passkeys`) : fail("invalid_human_proof", "the passkey key is malformed"),
+  );
+  const ok = await crypto.subtle.verify({ name: alg! }, key, unb64u(hp.signature), data).catch(() => false);
+  if (!ok) fail("invalid_human_proof", "the passkey signature is wrong");
 }
 
 // ---------- the chain ----------
@@ -280,11 +236,11 @@ export async function verifyMandate(chain: string[], pop: string, o: VerifyOptio
   if (!chain.length || chain.length > 8) fail("invalid_chain", "a chain has 1 to 8 tokens");
   const issuer = new URL(o.issuer).origin;
   const keys = createLocalJWKSet(o.jwks);
-  // Hops and proofs of possession are signed by agent keys: classical or ML-DSA (FIPS 204). A runtime without ML-DSA
-  // in WebCrypto can't import such a key, so those chains fail as invalid, never pass.
-  const opts = { typ: MANDATE_TYP, algorithms: [...AGENT_KEY_ALGS], currentDate: new Date(now * 1000), clockTolerance: SKEW };
-  // stem's own signature on the root: EdDSA or ML-DSA-65, whichever stem signs with (SIGNING_ALG).
-  const rootOpts = { ...opts, algorithms: ["EdDSA", "ML-DSA-65"] };
+  // Hops and proofs of possession are signed by agent keys, ML-DSA only. A runtime without ML-DSA in WebCrypto can't
+  // import such a key, so those chains fail as invalid, never pass.
+  const opts = { typ: MANDATE_TYP, algorithms: [...ML_DSA], currentDate: new Date(now * 1000), clockTolerance: SKEW };
+  // stem's own signature on the root, whichever algorithm stem signs with (SIGNING_ALG).
+  const rootOpts = { ...opts, algorithms: [...ROOT_ALGS] };
 
   // The root: stem's signature, then the person's.
   const { payload: root } = await jwtVerify(chain[0], keys, { ...rootOpts, issuer }).catch((e) => fail("invalid_chain", `root: ${(e as Error).message}`));
@@ -325,7 +281,7 @@ export async function verifyMandate(chain: string[], pop: string, o: VerifyOptio
   } catch {
     fail("invalid_pop", "proof of possession is not a JWT");
   }
-  const { payload: c } = await jwtVerify(pop, await importJWK(holder, popAlg).catch(() => fail("invalid_pop", "the holder's key can't be used here")), { typ: POP_TYP, algorithms: [...AGENT_KEY_ALGS], currentDate: new Date(now * 1000), clockTolerance: SKEW }).catch(() =>
+  const { payload: c } = await jwtVerify(pop, await importJWK(holder, popAlg).catch(() => fail("invalid_pop", "the holder's key can't be used here")), { typ: POP_TYP, algorithms: [...ML_DSA], currentDate: new Date(now * 1000), clockTolerance: SKEW }).catch(() =>
     fail("invalid_pop", "proof of possession is not signed by the holder of the chain"),
   );
   if (c.ath !== (await sha256b64u(prev))) fail("invalid_pop", "proof of possession is for another chain");

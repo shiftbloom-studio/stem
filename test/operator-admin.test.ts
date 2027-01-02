@@ -7,7 +7,7 @@ import { createAdmin } from "../src/operator/admin";
 import { checkOperator, type Operator } from "../src/operator/operators";
 import type { Env } from "../src/env";
 import { ctx, signIn, type Browser } from "./support";
-import { makeEnv, browser, freshOperator, rows, age } from "./operator-support";
+import { makeEnv, browser, freshOperator, rows, age, SoftPasskey } from "./operator-support";
 
 /** What the gate does with a request's session: ask stem's rule. */
 async function check(env: Env, b: Browser) {
@@ -99,5 +99,21 @@ describe("changes through the Admin", () => {
     expect(audited(env)).toHaveLength(before);
     expect(rows(env, `select 1 from "passkey" where "userId" = ?`, user.id)).toHaveLength(1);
     expect(rows(env, `select 1 from "user" where "id" = ?`, user.id)).toHaveLength(1);
+  });
+
+  it("keep the operator's last passkey that still signs in, whatever else is stored", async () => {
+    const env = makeEnv();
+    const { user } = await freshOperator(env); // adds a P-256 passkey
+    const strict = { ...env, PQ_PASSKEYS_ONLY: "true" };
+    const b = browser(strict);
+    await new SoftPasskey(env, user.id, "ML-DSA-44").signIn(b);
+    const ok = await check(strict, b);
+    if (!ok.ok) throw new Error("expected an operator");
+    const admin = createAdmin(strict, ctx as never, ok.operator);
+    const keys = (await admin.personDetail(user.id))!.passkeys;
+    const mlDsa = keys.find((k) => k.usable)!, p256 = keys.find((k) => !k.usable)!;
+    expect(keys).toHaveLength(2);
+    expect(await admin.removePasskey(user.id, mlDsa.id)).toMatchObject({ ok: false, error: "own_last_passkey" });
+    expect(await admin.removePasskey(user.id, p256.id)).toEqual({ ok: true });
   });
 });

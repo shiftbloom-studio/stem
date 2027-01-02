@@ -4,10 +4,11 @@
 import type { Env } from "../env";
 import type { Auth } from "../auth";
 import { query } from "../db";
-import { epochOf } from "../passes/issuer";
+import { epochOf, passesEnabled } from "../passes/issuer";
 import { connectedApps } from "../account";
 import { mandatesEnabled } from "../mandates/plugin";
 import { waitingResets } from "../recovery/reset";
+import { passkeyAccepted } from "../passkey-algs";
 import { listAudit, type AuditRow } from "./audit";
 import { handles, asJson, type Org, type User, type Session } from "./service";
 
@@ -70,7 +71,7 @@ export async function overview(env: Env, now = Date.now()) {
     const text = `${key[0].alg ? `${key[0].alg}, ` : ""}${ageDays} days old${others ? `, +${others} more` : ""}`;
     signals.push(dueIn <= 7 ? { label: "Signing key", kind: "warn", text, note: dueIn <= 0 ? "Due for rotation. It rolls on the next token request." : `Rotates in ${dueIn} days, on the first token request after that.` } : { label: "Signing key", kind: "ok", text, note: `Rotates in ${dueIn} days.` });
   }
-  signals.push(passKey > 0 ? { label: "Pass key", kind: "ok", text: "Today's key exists" } : { label: "Pass key", kind: "off", text: "None for today yet", note: "Created with the first pass of the day." });
+  if (passesEnabled(env)) signals.push(passKey > 0 ? { label: "Pass key", kind: "ok", text: "Today's key exists" } : { label: "Pass key", kind: "off", text: "None for today yet", note: "Created with the first pass of the day." });
   const cleanupAt = lastCleanup[0]?.at ?? null;
   signals.push(cleanupAt === null ? { label: "Daily cleanup", kind: "off", text: "Hasn't run yet", note: "The cron trigger runs it once a day." } : now - cleanupAt > 36 * 3600 * 1000 ? { label: "Daily cleanup", kind: "warn", text: "Overdue", note: "The last run was more than 36 hours ago. Check the cron trigger." } : { label: "Daily cleanup", kind: "ok", text: "Ran within 36 hours" });
   signals.push(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET ? { label: "Bot check", kind: "ok", text: "Turnstile is on" } : { label: "Bot check", kind: "off", text: "Turnstile is off", note: "Optional. Set both Turnstile variables to turn it on." });
@@ -82,7 +83,7 @@ export async function overview(env: Env, now = Date.now()) {
   const recent = await listAudit(env, { limit: 10 });
   return {
     people, peopleWeek, orgs, orgsWeek, clients, clientsWeek, apps, live, liveWeek,
-    passesToday, passesWeek: passesWeek + passesToday,
+    passes: passesEnabled(env) ? { today: passesToday, week: passesWeek + passesToday } : null,
     mandates: mandatesOn >= 0 ? { active: mandatesOn, week: mandatesWeek } : null,
     signals, recent: recent.rows, actors: await actorNames(env, recent.rows), cleanupAt,
   };
@@ -193,6 +194,9 @@ export async function peopleList(env: Env, after?: string) {
   return { rows: page, next: rows.length > PEOPLE_PAGE && last ? `${Date.parse(last.createdAt)}_${last.id}` : null, total: await one(env, `select count(*) as n from "user"`), cursor: !!m };
 }
 
+/** Whether this is the person's last passkey that still signs in. Ones stem no longer takes (src/passkey-algs.ts) don't count. */
+export const isLastUsablePasskey = (passkeys: { id: string; usable: boolean }[], passkeyId: string) => !passkeys.some((k) => k.id !== passkeyId && k.usable);
+
 export async function personDetail(env: Env, auth: Auth, userId: string, now = Date.now()) {
   const { db, ia } = await handles(auth);
   const user = await db.findOne<User & { updatedAt: Date }>({ model: "user", where: [{ field: "id", value: userId }] });
@@ -201,7 +205,7 @@ export async function personDetail(env: Env, auth: Auth, userId: string, now = D
     query<{ id: string; name: string; app: string | null; role: string; isPrimary: number | null; joinedAt: string }>(env.DB, `select o."id", o."name", o."app", m."role", m."isPrimary", m."createdAt" as joinedAt from "member" m join "organization" o on o."id" = m."organizationId" where m."userId" = ?1 order by o."name"`, userId),
     query<{ id: string; organizationId: string; orgName: string; role: string | null; expiresAt: string }>(env.DB, `select i."id", i."organizationId", o."name" as orgName, i."role", i."expiresAt" from "invitation" i join "organization" o on o."id" = i."organizationId" where lower(i."email") = ?1 and i."status" = 'pending' order by i."createdAt" desc`, user.email.toLowerCase()),
     ia.listSessions(userId, { onlyActiveSessions: true }),
-    db.findMany<{ id: string; name: string | null; deviceType: string; backedUp: boolean | number; aaguid: string | null; createdAt: Date }>({ model: "passkey", where: [{ field: "userId", value: userId }], limit: 100 }),
+    db.findMany<{ id: string; name: string | null; deviceType: string; backedUp: boolean | number; aaguid: string | null; createdAt: Date; publicKey: string }>({ model: "passkey", where: [{ field: "userId", value: userId }], limit: 100 }),
     connectedApps(db as never, userId, now),
     mandatesEnabled(env) ? query<{ id: string; purpose: string; status: string; expiresAt: string }>(env.DB, `select "id", "purpose", "status", "expiresAt" from "mandate" where "userId" = ?1 order by "createdAt" desc limit 20`, userId) : Promise.resolve(null),
     query<{ used: number; granted: number }>(env.DB, `select "used", "granted" from "passQuota" where "userId" = ?1 and "day" = ?2`, userId, epochOf(now)),
@@ -209,6 +213,6 @@ export async function personDetail(env: Env, auth: Auth, userId: string, now = D
   ]);
   return {
     user, teams, invitations, sessions: sessions.filter((s) => new Date(s.expiresAt).getTime() > now).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as Session[],
-    passkeys, apps, mandates, quota: quota[0] || null, activity: activity.rows, actors: await actorNames(env, activity.rows),
+    passkeys: passkeys.map((k) => ({ ...k, usable: passkeyAccepted(env, k.publicKey) })), apps, mandates, quota: quota[0] || null, activity: activity.rows, actors: await actorNames(env, activity.rows),
   };
 }

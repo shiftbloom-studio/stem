@@ -222,7 +222,7 @@ describe("stem", () => {
     expect(disco.issuer).toBe(ORIGIN);
     const jwks = (await (await browser.fetch(new URL(disco.jwks_uri).pathname)).json()) as JSONWebKeySet;
     const { payload, protectedHeader } = await jwtVerify(tokens.access_token, createLocalJWKSet(jwks), { issuer: ORIGIN, audience: API });
-    expect(protectedHeader.alg).toBe("EdDSA");
+    expect(protectedHeader.alg).toBe("ML-DSA-65");
     expect(protectedHeader.typ).toBe("at+jwt");
     expect(payload.sub).toBe(ownerId);
     expect(payload.email).toBe("owner@example.com");

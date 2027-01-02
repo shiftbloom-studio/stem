@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { oauthProviderOpenIdConfigMetadata, oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import type { Env } from "./env";
-import { createAuth, type Exec } from "./auth";
+import { ownMetadata, createAuth, type Exec } from "./auth";
 import { APIError } from "better-auth/api";
 import { validateEnv, type Validation } from "./config";
 import { ensureSigningKeys, SigningUnavailable } from "./signing";
@@ -22,7 +22,7 @@ import { AdminGatewayBase } from "./operator/gateway";
 import { approvePage, answeredPage, codeEntryPage } from "./mandates/page";
 import { askingOf, mandateApps, mandatesEnabled, type DraftRow, type RequestRow, type RequestTerms } from "./mandates/plugin";
 import { passRoutes, directory, passOrigins, DIRECTORY_PATH } from "./passes/routes";
-import { cleanupPasses } from "./passes/issuer";
+import { cleanupPasses, passesEnabled } from "./passes/issuer";
 import { sealedEnabled } from "./sealed";
 import { passkeyNoticeEnabled } from "./passkey-notice";
 import { phCapture, phException, phKey } from "./posthog";
@@ -120,8 +120,8 @@ app.get("/assets/app.js", (c) => c.env.ASSETS.fetch(c.req.raw));
 app.get("/assets/*", async (c) => (await handleFonts(c.req.raw, c.executionCtx as never)) || c.notFound());
 
 // OpenID Connect discovery lives at the issuer root.
-app.get("/.well-known/openid-configuration", (c) => oauthProviderOpenIdConfigMetadata(createAuth(c.env, c.executionCtx as never))(c.req.raw));
-app.get("/.well-known/oauth-authorization-server", (c) => oauthProviderAuthServerMetadata(createAuth(c.env, c.executionCtx as never))(c.req.raw));
+app.get("/.well-known/openid-configuration", async (c) => ownMetadata(await oauthProviderOpenIdConfigMetadata(createAuth(c.env, c.executionCtx as never))(c.req.raw)));
+app.get("/.well-known/oauth-authorization-server", async (c) => ownMetadata(await oauthProviderAuthServerMetadata(createAuth(c.env, c.executionCtx as never))(c.req.raw)));
 
 app.on(["GET", "POST"], "/api/auth/*", async (c) => {
   const path = new URL(c.req.url).pathname;
@@ -151,10 +151,11 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
 app.route("/api/v1", apiRoutes());
 
 // Passes (src/passes): the issuer directory for apps, and issuing for browsers on app pages.
-app.get(DIRECTORY_PATH, (c) => directory(c.env));
+app.get(DIRECTORY_PATH, (c) => (passesEnabled(c.env) ? directory(c.env) : c.notFound()));
 app.route("/api/passes", passRoutes());
 /** Back to the app page that sent someone to sign in for passes. Only origins in PASS_ORIGINS. */
 app.get("/passes/back", (c) => {
+  if (!passesEnabled(c.env)) return c.notFound();
   const to = c.req.query("to") || "";
   try {
     const u = new URL(to);
@@ -167,7 +168,7 @@ for (const [path, kind] of Object.entries(LEGAL_PATHS)) {
   app.get(path, (c) => {
     const legal = parseLegal(c.env.LEGAL);
     if (!legal) return html(messagePage(ui(c.env), "Not here", "This page doesn't exist."), 404);
-    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: extensionFeatures(c.env).secrets, analytics: !!phKey(c.env), recovery: recoveryOn(c.env) }), 200, "public, max-age=3600");
+    return html(legalPage(kind, legal, { turnstile: !!ui(c.env).turnstileSiteKey, sealed: sealedEnabled(c.env), passkeyNotice: passkeyNoticeEnabled(c.env), secrets: extensionFeatures(c.env).secrets, analytics: !!phKey(c.env), passes: passesEnabled(c.env), recovery: recoveryOn(c.env) }), 200, "public, max-age=3600");
   });
 }
 

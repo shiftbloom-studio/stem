@@ -33,9 +33,10 @@ describe("passes on workerd", () => {
 
     // End to end with stem's own keys, stored in the real D1.
     const id = await user("u-issue");
-    const [key] = await activeKeys(env);
+    const on = { ...env, PASSES_PER_DAY: "50" };
+    const [key] = await activeKeys(on);
     const one = await request(key.tokenKey);
-    const out = await issue(env, id, key.idB64, [one.req.serialize()]);
+    const out = await issue(on, id, key.idB64, [one.req.serialize()]);
     expect(out.responses).toHaveLength(1);
     const token = await one.client.finalize(one.client.deserializeTokenResponse(out.responses[0]));
     const pk = await crypto.subtle.importKey("spki", publicVerif.convertRSASSAPSSToEnc(key.tokenKey), { name: "RSA-PSS", hash: "SHA-384" }, true, ["verify"]);

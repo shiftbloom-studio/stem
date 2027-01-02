@@ -8,13 +8,14 @@ import { APIError } from "better-auth/api";
 import { verifyDpopProof, createDpopReplayStore } from "better-auth/oauth2";
 import { calculateJwkThumbprint, decodeJwt, type JWK } from "jose";
 import type { Env } from "../env";
+import { ML_DSA } from "./verify";
 
 export const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 /** The one public client agents use. Built in: an agent's identity is its key, not a client id. */
 export const AGENT_CLIENT = "stem-agent";
-/** Algorithms an agent key may have: post-quantum first. ML-DSA needs WebCrypto support (on Workers the
+/** Algorithms an agent key may have, all post-quantum (FIPS 204). ML-DSA needs WebCrypto support (on Workers the
  * webcrypto_modern_algorithms flag); without it the proof fails to verify, it never passes. */
-export const AGENT_ALGS = ["ML-DSA-65", "ML-DSA-44", "ML-DSA-87", "EdDSA", "ES256"] as const;
+export const AGENT_ALGS = ["ML-DSA-65", "ML-DSA-44", "ML-DSA-87"] as const;
 /** Seconds between two polls of the token endpoint. */
 export const POLL_INTERVAL_S = 5;
 /** How long after the first delivery the same key may fetch the root again (a lost answer, a retry). */
@@ -29,15 +30,12 @@ export function oauthError(error: string, description: string, stemCode?: string
   throw new APIError(status, { error, error_description: description, ...(stemCode ? { stem_code: stemCode } : {}) });
 }
 
-/** Only the public members of an agent key, for the core's `cnf.jwk`. Anything else is refused. */
-export function publicAgentJwk(jwk: JWK): JWK {
-  if (jwk.kty === "OKP" && jwk.crv === "Ed25519" && typeof jwk.x === "string") return { kty: "OKP", crv: "Ed25519", x: jwk.x };
-  if (jwk.kty === "EC" && jwk.crv === "P-256" && typeof jwk.x === "string" && typeof jwk.y === "string") return { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y };
-  if (jwk.kty === "AKP" && typeof jwk.alg === "string" && jwk.alg.startsWith("ML-DSA-") && typeof jwk.pub === "string") return { kty: "AKP", alg: jwk.alg, pub: jwk.pub };
-  return oauthError("invalid_dpop_proof", "the agent key must be ML-DSA-44/65/87, Ed25519 or P-256");
-}
+/** Only the public members of an agent key, for the core's `cnf.jwk`. Null for anything but an ML-DSA key. */
+export const publicAgentJwk = (jwk: JWK): JWK | null =>
+  jwk.kty === "AKP" && typeof jwk.alg === "string" && (ML_DSA as readonly string[]).includes(jwk.alg) && typeof jwk.pub === "string" ? { kty: "AKP", alg: jwk.alg, pub: jwk.pub } : null;
+export const AGENT_KEY_NEEDED = "the agent key must be ML-DSA-44, ML-DSA-65 or ML-DSA-87";
 
-/** The algorithm name of an agent key, for the confirmation page and the person's list. */
+/** The algorithm name of an agent key, for the confirmation page and the person's list (which also shows old mandates). */
 export const agentAlg = (jwk: JWK | null | undefined) =>
   !jwk ? null : jwk.kty === "AKP" ? String(jwk.alg) : jwk.kty === "OKP" ? "EdDSA" : jwk.kty === "EC" ? "ES256" : null;
 
@@ -58,7 +56,7 @@ export async function agentProof(env: Env, ctx: Ctx, path: string, expectedJkt?:
     expectedJkt,
     replayStore: createDpopReplayStore(ctx.context as never),
   }).catch((e) => oauthError("invalid_dpop_proof", (e as Error).message || "the DPoP proof doesn't verify"));
-  const jwk = publicAgentJwk(proof.jwk);
+  const jwk = publicAgentJwk(proof.jwk) ?? oauthError("invalid_dpop_proof", AGENT_KEY_NEEDED);
   return { jwk, thumbprint: await calculateJwkThumbprint(jwk) };
 }
 

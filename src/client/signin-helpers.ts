@@ -72,6 +72,7 @@ const BY_CODE: Record<string, string> = {
   INVALID_EMAIL: "That doesn't look like an email address.",
   INVALID_OTP_TYPE: "That kind of code isn't available here. Reload the page and start again.",
   PASSKEY_NOT_FOUND: "That passkey isn't linked to a stem account anymore. Get a code by email instead.",
+  PASSKEY_NOT_ACCEPTED: "stem no longer takes this kind of passkey. Use another one, or sign in with a code by email.",
   SESSION_EXPIRED: "Your session ran out. Sign in again, then try once more.",
   RATE_LIMITED: "Too many attempts. Wait a minute, then try again.",
 };
@@ -119,6 +120,7 @@ export const STEP_UP_TIMED_OUT = "Your passkey didn't respond. Press the button 
 export const STEP_UP_NOT_STARTED = "Your browser couldn't start the passkey prompt. Use the full sign-in page instead.";
 export function stepUpFailure(err: Err, elapsedMs: number): string {
   if (err?.code === "PASSKEY_NOT_FOUND") return "That passkey isn't linked to a stem account anymore. Try another one on the full sign-in page.";
+  if (err?.code === "PASSKEY_NOT_ACCEPTED") return "stem no longer takes this kind of passkey. Try another one on the full sign-in page.";
   if (err?.status === 400 && /cancel|abort|NotAllowed/i.test(err.message || "")) return passkeyTimedOut(err, elapsedMs) ? STEP_UP_TIMED_OUT : STEP_UP_CANCELLED;
   if (err?.status === 429) return "Too many attempts. Wait a minute, then try again.";
   if (err?.status === 403 && !err.code) return "Our bot check stopped this request. Reload the page, then try again.";

@@ -326,14 +326,14 @@ export function operatorRoutes() {
     return back(c, to, "ok", "Session ended.");
   });
 
-  const ownLastKey = (c: C, p: { user: { id: string }; passkeys: unknown[] }) => p.user.id === c.get("operator").userId && p.passkeys.length <= 1;
-  const ownLastKeyNote = "That is your only passkey, and the dashboard needs one. Add another passkey on your account page first, then remove this one.";
+  const ownLastKey = (c: C, p: { user: { id: string }; passkeys: { id: string; usable: boolean }[] }, pid: string) => p.user.id === c.get("operator").userId && read.isLastUsablePasskey(p.passkeys, pid);
+  const ownLastKeyNote = "That is your only passkey that signs in, and the dashboard needs one. Add another passkey on your account page first, then remove this one.";
 
   op.get("/people/:id/passkeys/:pid/remove", async (c) => {
     const p = await person(c);
     const pid = c.req.param("pid");
     if (!p || !p.passkeys.some((k) => k.id === pid)) return c.notFound();
-    if (ownLastKey(c, p)) return back(c, `/operator/people/${encodeURIComponent(p.user.id)}`, "err", ownLastKeyNote);
+    if (ownLastKey(c, p, pid)) return back(c, `/operator/people/${encodeURIComponent(p.user.id)}`, "err", ownLastKeyNote);
     return c.html(removeKeyPage(await base(c), p, pid));
   });
   op.post("/people/:id/passkeys/:pid/remove", async (c) => {
