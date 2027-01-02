@@ -148,6 +148,7 @@ a.ob{background-image:none;color:#fff}
 .empty h2{margin:0;font-size:22px}
 .empty p{margin:0;color:var(--ink60);max-width:40em}
 .empty .ob{margin-top:var(--s3)}
+.prewrap{white-space:pre-wrap;overflow-wrap:anywhere}
 .kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--s2) var(--s5);margin:0;align-items:baseline}
 .kv dt{font:500 11px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink60)}
 .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}

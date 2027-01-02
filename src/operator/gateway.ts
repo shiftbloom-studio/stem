@@ -22,10 +22,10 @@ import { verificationKeys } from "../signing";
 /** Every Admin method by name. A change counts toward the operator session's limit of changes per minute. */
 const METHODS = {
   settings: "read", overview: "read", clients: "read", clientDetail: "read", orgList: "read", orgDetail: "read",
-  peopleList: "read", findPeople: "read", personDetail: "read", deletionCounts: "read",
+  peopleList: "read", findPeople: "read", personDetail: "read", deletionCounts: "read", resetList: "read", resetDetail: "read",
   createClient: "change", setClientDisabled: "change", updateClientUris: "change", rotateSecret: "change",
   createOrg: "change", addMember: "change", setRole: "change", removeMember: "change", invite: "change", cancelInvitation: "change",
-  endAllSessions: "change", endSession: "change", removePasskey: "change", personExport: "change", deletePerson: "change",
+  endAllSessions: "change", endSession: "change", removePasskey: "change", approveReset: "change", denyReset: "change", personExport: "change", deletePerson: "change",
 } as const satisfies Record<keyof Admin, "read" | "change">;
 
 export type AdminMethod = keyof Admin;

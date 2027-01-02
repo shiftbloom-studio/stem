@@ -4,6 +4,7 @@
 import { operatorPage, head, crumbs, table, row, rowHead, cell, status, when, day, idCode, empty, field, hidden, errorSummary, confirmForm, confirmLink, confirmPage, kv, pager, esc, plural, count, type FieldError } from "./kit";
 import type { Base } from "./overview";
 import type { peopleList, personDetail } from "../../../operator/read";
+import type { waitingResets } from "../../../recovery/reset";
 import type { deletionCounts } from "../../../operator/service";
 import { browserOf } from "../../../ua";
 
@@ -24,7 +25,7 @@ function personRow(p: { id: string; name: string; email: string; emailVerified: 
   ]);
 }
 
-export function peoplePage(b: Base, o: { list: People; found?: Found; errors?: FieldError[] }) {
+export function peoplePage(b: Base, o: { list: People; found?: Found; errors?: FieldError[]; resets?: Awaited<ReturnType<typeof waitingResets>> }) {
   const errors = o.errors || [];
   const f = o.found;
   const search = `<form class="find" method="post" action="/operator/people/search" role="search" novalidate>${hidden("_csrf", b.csrf)}${field({ name: "email", label: "Email address", type: "text", value: f?.email, required: true, autocomplete: "off", inputmode: "email", error: err(errors, "email"), hint: "The whole address, or how it starts. The address stays out of the page's URL." })}<button class="ob" type="submit" data-busy="Searching…">Find</button></form>`;
@@ -34,6 +35,9 @@ export function peoplePage(b: Base, o: { list: People; found?: Found; errors?: F
   const newest = o.list.rows.length
     ? table({ caption: "Newest accounts", cols: [{ label: "Person" }, { label: "Status" }, { label: "Created" }, { label: "Teams", cls: "num" }], rows: o.list.rows.map((p) => personRow(p)) }) + pager({ newer: o.list.cursor ? "/operator/people" : null, older: o.list.next ? `/operator/people?after=${encodeURIComponent(o.list.next)}` : null })
     : empty("No accounts yet.", "People appear here after their first sign-in, or when an app invites them to a team.");
+  const resets = o.resets?.length
+    ? `<section class="blk" aria-labelledby="h-rst"><h2 id="h-rst">Passkey resets waiting</h2>${table({ caption: "Passkey resets waiting for a decision", cols: [{ label: "Person" }, { label: "Asked" }, { label: "Lapses" }], rows: o.resets.map((r) => row([rowHead("Person", `<a class="row-link" href="/operator/resets/${encodeURIComponent(r.id)}">${esc(r.name || r.email)}</a>${r.name ? `<span class="meta">${esc(r.email)}</span>` : ""}`), cell("Asked", when(r.createdAt)), cell("Lapses", when(r.expiresAt))])) })}</section>`
+    : "";
   return operatorPage({
     title: "People",
     nav: "people",
@@ -41,7 +45,7 @@ export function peoplePage(b: Base, o: { list: People; found?: Found; errors?: F
     legal: b.legal,
     flash: b.flash,
     body: `${head({ eyebrow: "people", title: "People", sub: `${plural(o.list.total, "account")}. Find one to see what stem holds, to help with a lost session or device, or to answer a data request.` })}
-${errors.length ? errorSummary(errors) : ""}${search}${results}
+${errors.length ? errorSummary(errors) : ""}${resets ? `${resets}<div class="blk">${search}</div>` : search}${results}
 <section class="blk" aria-labelledby="h-new"><h2 id="h-new">${o.list.cursor ? "Older accounts" : "Newest accounts"}</h2>${newest}</section>`,
   });
 }

@@ -20,7 +20,8 @@ import { coarseSessions, isSealedApp, pairwiseSecret, sealedTokens } from "./sea
 import { passkeyNotice } from "./passkey-notice";
 import { extensionExport, extensionPlugins } from "./extensions";
 import { operatorActions, audit } from "./operator/audit";
-import { operatorPasskeys } from "./operator/passkeys";
+import { passkeyRule } from "./operator/passkeys";
+import { exportResets } from "./recovery/reset";
 import { adminApp, adminAudience } from "./operator/operators";
 import { jwksOptions } from "./signing";
 
@@ -207,9 +208,9 @@ export function createAuth(env: Env, exec?: Exec, opts: { dashboard?: boolean } 
         ? [captcha({ provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET!, endpoints: ["/email-otp/send-verification-otp"], allowedHostnames: [url.hostname] })]
         : []),
       emailLimits(),
-      accountTools(async (user) => ({ ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
+      accountTools(async (user) => ({ ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), ...(await exportResets(env, user.id)), operator_actions: await operatorActions(env, user.id) })),
       authStrength(),
-      operatorPasskeys(env),
+      passkeyRule(env),
       mandates(env),
       coarseSessions(env),
       sealedTokens(env),

@@ -5,7 +5,7 @@ import { CODE_LIFETIME_MS, SEND_INTERVAL_MS } from "../limits";
 import { page, SOURCE_URL } from "./layout";
 import { CONFIRM_TO_ADD_PASSKEY } from "../util";
 
-export type Ui = { legal: boolean; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean };
+export type Ui = { legal: boolean; turnstileSiteKey: string | null; origin: string; mandates?: boolean; secrets?: boolean; /** Operators approve passkey resets (src/recovery), so passkeys are changed from a passkey sign-in. */ recovery?: boolean };
 
 const DESC = "The sign-in behind shiftbloom studio apps. Passkeys or a code by email, no passwords. Open source, on Cloudflare Workers.";
 
@@ -52,15 +52,23 @@ export const confirmNeeded = `<div class="stack" id="confirm-needed" tabindex="-
         <a class="btn sm" href="${esc(CONFIRM_TO_ADD_PASSKEY)}">Confirm it's you</a>
       </div>`;
 
-/** `clientName` is set when an app sent the person here to sign in. */
-export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | null = null) {
+/** `clientName` is set when an app sent the person here to sign in, `recovering` when they come from or go to /recover-me. */
+export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | null = null, recovering = false) {
   const target = clientName ? `Sign in to continue to <strong>${esc(clientName)}</strong>.` : "Sign in to your stem account.";
   const adding = stepUp?.reason === "add-passkey";
-  const hasKey = !stepUp || stepUp.passkey !== false;
-  const ask = adding
+  const hasKey = !recovering && (!stepUp || stepUp.passkey !== false);
+  // With a passkey on the account, a code by email doesn't let anyone change passkeys: only offer what works.
+  const keyOnly = adding && hasKey && !!ui.recovery;
+  const ask = keyOnly
+    ? "Adding or removing a passkey takes one of the passkeys you already have."
+    : adding
     ? `You signed in a while ago. Confirm it's you to add a passkey. ${hasKey ? "Use a passkey you already have, or get a code by email if it isn't at hand." : "We'll email you a code."}`
     : `${clientName ? `<strong>${esc(clientName)}</strong> wants` : "We want"} to make sure it's still you before you go on. Use your passkey, or get a code by email if it isn't at hand.`;
-  const intro = stepUp
+  const intro = recovering
+    ? `<span class="label">passkey reset</span>
+    <h1 style="margin-top:14px">Get a code by email<em>.</em></h1>
+    <p class="lead">It signs you in to ask for a passkey reset, or to start one that was approved.</p>`
+    : stepUp
     ? `<span class="label">confirm it's you</span>
     <h1 style="margin-top:14px">One more check<em>.</em></h1>
     <p class="lead">${ask}</p>`
@@ -68,7 +76,7 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
     <h1 style="margin-top:14px">Welcome back<em>.</em></h1>
     <p class="lead">${target} New here? Same steps: the first code you confirm creates your account.</p>`;
   return page(
-    { title: stepUp ? "Confirm it's you · stem." : "Sign in · stem.", page: "sign-in", legal: ui.legal, turnstile: !!ui.turnstileSiteKey, data: adding ? { adding: "passkey" } : undefined },
+    { title: stepUp && !recovering ? "Confirm it's you · stem." : "Sign in · stem.", page: "sign-in", legal: ui.legal, turnstile: !!ui.turnstileSiteKey, data: adding ? { adding: "passkey" } : undefined },
     `<section class="split">
   <div>
     ${intro}
@@ -76,12 +84,13 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
   <div class="panel">
     <div class="stack" id="step-start">
       ${hasKey ? `<button class="btn wide" type="button" id="passkey-btn" data-busy="Waiting for your passkey…"${stepUp ? " data-step-up" : ""} hidden>${stepUp ? "Confirm with your passkey" : "Sign in with a passkey"}</button>
-      <div class="or" id="passkey-or" hidden>or</div>` : ""}
-      <form class="stack" id="email-form" novalidate>
+      ${keyOnly ? "" : `<div class="or" id="passkey-or" hidden>or</div>`}` : ""}
+      ${keyOnly ? "" : `<form class="stack" id="email-form" novalidate>
         <label class="f">Email address<input type="email" name="email" id="email" required autocomplete="username webauthn" inputmode="email" maxlength="254" placeholder="you@example.com"${stepUp ? ` value="${esc(stepUp.email)}"` : ""}></label>
         ${ui.turnstileSiteKey ? `<div class="cf-turnstile" data-sitekey="${esc(ui.turnstileSiteKey)}" data-action="send-code" data-theme="light" data-size="flexible"></div>` : ""}
         <button class="btn wide" type="submit" data-busy="Sending…">Email me a code</button>
-      </form>
+      </form>`}
+      ${ui.recovery && hasKey ? `<p class="small">Lost all your passkeys? <a href="/recover-me">Ask for a reset</a>.</p>` : ""}
     </div>
     <form class="stack" id="code-form" hidden novalidate data-resend-ms="${SEND_INTERVAL_MS}" data-code-ms="${CODE_LIFETIME_MS}">
       <p style="margin:0">We sent a six-digit code to <strong id="sent-to"></strong>. It works for ten minutes.</p>

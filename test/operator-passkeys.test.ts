@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Operators add and remove passkeys from a passkey sign-in. Everyone else, and an operator's first passkey, work as before.
+// Once an account has a passkey, its passkeys change only from a passkey sign-in. Resets, the one way around it: recovery.test.ts.
 import { describe, it, expect } from "vitest";
 import { signIn } from "./support";
 import { OPS, makeEnv, browser, db, rows, SoftPasskey } from "./operator-support";
@@ -15,7 +15,7 @@ const count = (env: ReturnType<typeof makeEnv>, userId: string) => rows<{ n: num
 /** A later sign-in for the same address: outside the one-minute wait between two codes. */
 const later = (env: ReturnType<typeof makeEnv>) => db(env).prepare(`update emailLimit set lastSend = ?`).run(new Date(Date.now() - 61_000).toISOString());
 
-describe("an operator's passkeys", () => {
+describe("who may change passkeys", () => {
   it("lets an operator without a passkey add the first one after the email code", async () => {
     const env = makeEnv();
     const b = browser(env);
@@ -85,15 +85,23 @@ describe("an operator's passkeys", () => {
     expect(accounts(env2, OPS)).toBe(0);
   });
 
-  it("leaves accounts that are not operators as they were", async () => {
+  it("holds the same for accounts that are not operators, except that they can always delete their account", async () => {
     const env = makeEnv();
     const b = browser(env);
     const user = await signIn(b, "pat@example.test");
-    const key = new SoftPasskey(env, user.id);
     expect((await b.fetch(OPTIONS)).status).toBe(200);
-    expect((await b.json(DELETE, { id: rowId(env, key) })).status).toBe(200);
-    expect(count(env, user.id)).toBe(0);
-    new SoftPasskey(env, user.id);
+    const key = new SoftPasskey(env, user.id);
+    const spare = new SoftPasskey(env, user.id);
+    for (const r of [await b.fetch(OPTIONS), await b.json(DELETE, { id: rowId(env, spare) })]) {
+      expect(r.status).toBe(403);
+      expect(((await r.json()) as { code?: string }).code).toBe(PASSKEY_SIGN_IN_NEEDED);
+    }
+    expect(count(env, user.id)).toBe(2);
+    await key.signIn(b);
+    expect((await b.fetch(OPTIONS)).status).toBe(200);
+    expect((await b.json(DELETE, { id: rowId(env, spare) })).status).toBe(200);
+    later(env);
+    await signIn(b, "pat@example.test");
     expect((await b.json(DELETE_ACCOUNT, {})).status).toBe(200);
     expect(accounts(env, "pat@example.test")).toBe(0);
   });

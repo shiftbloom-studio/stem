@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The operator dashboard at /operator: Overview, Apps & clients, Organizations, People, Flags.
+// The operator dashboard at /operator: Overview, Apps & clients, Organizations, People (with passkey resets), Flags.
 // Every route sits behind operatorGate (./gate.ts), and every POST passes the form check (origin, fetch
 // metadata, per-session token) in one middleware before its handler runs. What the pages show and change about people,
 // teams and clients goes through the operator's Admin (src/operator/admin.ts), which checks the input again and writes
@@ -20,6 +20,7 @@ import { overviewPage, type Base } from "../ui/operator/overview";
 import { appsPage, clientPage, disablePage, rotatePage, secretOnlyPage, type ClientForm } from "../ui/operator/apps";
 import { orgsPage, orgPage, removeMemberPage, type OrgQuery, type TeamForm } from "../ui/operator/orgs";
 import { peoplePage, personPage, endSessionPage, endAllPage, removeKeyPage, deletePage } from "../ui/operator/people";
+import { resetPage } from "../ui/operator/resets";
 import { flagsPage, flagOffPage, flagRemovePage, type FlagForm } from "../ui/operator/flags";
 import * as flags from "../flags";
 import { plural, type FieldError } from "../ui/operator/kit";
@@ -277,7 +278,7 @@ export function operatorRoutes() {
   });
 
   // ---------- people ----------
-  op.get("/people", async (c) => c.html(peoplePage(await base(c), { list: await admin(c).peopleList(c.req.query("after")) })));
+  op.get("/people", async (c) => c.html(peoplePage(await base(c), { list: await admin(c).peopleList(c.req.query("after")), resets: await admin(c).resetList() })));
 
   // The address comes in the body and goes out in the page, never in a URL or the Location header.
   op.post("/people/search", async (c) => {
@@ -382,6 +383,35 @@ export function operatorRoutes() {
       return back(c, to, "err", `The account is still there. ${did.length ? `Already done: ${did.join(", ")}. ` : ""}Nothing is lost by trying again.`);
     }
     return back(c, "/operator/people", "ok", "The account is deleted.");
+  });
+
+  // ---------- passkey resets ----------
+  // The link in the mail to operators leads here. Opening it changes nothing; only the two forms do.
+  const reset = (c: C) => admin(c).resetDetail(c.req.param("id") || "");
+
+  op.get("/resets/:id", async (c) => { const d = await reset(c); return d ? c.html(resetPage(await base(c), d)) : c.notFound(); });
+
+  const ownResetNote = "This request is about your own account. Another operator has to decide.";
+  const closedNote = "This request isn't open anymore.";
+  op.post("/resets/:id/approve", async (c) => {
+    const d = await reset(c);
+    if (!d) return c.notFound();
+    const to = `/operator/resets/${encodeURIComponent(d.reset.id)}`;
+    const r = await admin(c).approveReset(d.reset.id, (await c.req.parseBody()).confirmed === "1");
+    if (r.ok) return back(c, to, "ok", "Approved. They get an email and have 24 hours to start.");
+    if (r.error === "not_found") return c.notFound();
+    if (r.error === "not_confirmed") return c.html(resetPage(await base(c, false), d, { errors: [{ field: "confirmed", message: "Confirm with them first that the request is theirs, then tick the box." }] }), 422);
+    return back(c, to, r.error === "own_account" ? "err" : "info", r.error === "own_account" ? ownResetNote : closedNote);
+  });
+  op.post("/resets/:id/deny", async (c) => {
+    const d = await reset(c);
+    if (!d) return c.notFound();
+    const to = `/operator/resets/${encodeURIComponent(d.reset.id)}`;
+    const end = (await c.req.parseBody()).sessions === "end";
+    const r = await admin(c).denyReset(d.reset.id, end);
+    if (r.ok) return back(c, to, "ok", end ? `Declined, and ${plural(r.sessions, "session")} ended.` : "Declined. They get an email.");
+    if (r.error === "not_found") return c.notFound();
+    return back(c, to, r.error === "own_account" ? "err" : "info", r.error === "own_account" ? ownResetNote : closedNote);
   });
 
   // ---------- flags ----------

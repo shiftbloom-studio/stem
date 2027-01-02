@@ -14,6 +14,8 @@ export const UNCONFIRMED_ACCOUNT_DAYS = 30;
 export const INVITATION_DAYS = 90;
 /** Operator audit rows (src/operator/audit.ts). The privacy policy and the README say the same number. */
 export const AUDIT_DAYS = 180;
+/** Passkey resets (src/recovery/reset.ts), counted from when they ended. */
+export const RESET_DAYS = 30;
 /** Daily totals for the operator overview: counts only, no personal data. */
 export const DAILY_STAT_DAYS = 400;
 
@@ -86,4 +88,10 @@ export async function cleanupOperator(env: Env, now = Date.now()) {
   const audit = await query<{ id: string }>(env.DB, `delete from "auditLog" where "at" < ?1 returning "id"`, now - AUDIT_DAYS * DAY_MS);
   const stats = await query<{ day: string }>(env.DB, `delete from "dailyStat" where "day" < ?1 returning "day"`, epochOf(now - DAILY_STAT_DAYS * DAY_MS));
   return { auditLog: audit.length, dailyStat: stats.length };
+}
+
+/** Passkey resets that ended long enough ago. "expiresAt" is when the last state of a request ends, or ended. */
+export async function cleanupResets(env: Env, now = Date.now()) {
+  const rows = await query<{ id: string }>(env.DB, `delete from "passkeyReset" where "expiresAt" < ?1 returning "id"`, now - RESET_DAYS * DAY_MS);
+  return { passkeyResets: rows.length };
 }

@@ -10,6 +10,7 @@ import { connectedApps, exportData, removeApp, setPrimaryTeam } from "../account
 import { extensionExport } from "../extensions";
 import { exportMandates, mandateObject } from "../mandates/plugin";
 import { operatorActions } from "./audit";
+import { exportResets } from "../recovery/reset";
 import { query } from "../db";
 
 export const APP_ID = /^[a-z][a-z0-9-]{1,39}$/;
@@ -283,7 +284,7 @@ export async function removePasskey(auth: Auth, userId: string, passkeyId: strin
 /** Everything the person could download themselves, plus what operators did on their account. */
 export async function personExport(env: Env, auth: Auth, user: { id: string; email: string }) {
   const { db } = await handles(auth);
-  return { ...(await exportData(db as never, user)), ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), operator_actions: await operatorActions(env, user.id) };
+  return { ...(await exportData(db as never, user)), ...(await extensionExport(env, user.id)), ...(await exportMandates(env, user.id)), ...(await exportResets(env, user.id)), operator_actions: await operatorActions(env, user.id) };
 }
 
 /** What deleting an account removes, for the confirmation text. */

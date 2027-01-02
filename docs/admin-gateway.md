@@ -56,8 +56,8 @@ if (!answer.granted) {
 }
 ```
 
-- `method` and `args` are the methods of the operator's `Admin` in `src/operator/admin.ts` (people, teams,
-  clients, settings, overview). The types `AdminMethod` and `AdminAnswer` are in `src/operator/gateway.ts`.
+- `method` and `args` are the methods of the operator's `Admin` in `src/operator/admin.ts` (people, passkey
+  resets, teams, clients, settings, overview). The types `AdminMethod` and `AdminAnswer` are in `src/operator/gateway.ts`.
 - `sign_in_required` covers a missing, invalid or expired token, an ended session, and a sign-in that is not a
   passkey sign-in from the last 15 minutes. Send the person through sign-in again with `prompt=login` and retry
   with the new token.
