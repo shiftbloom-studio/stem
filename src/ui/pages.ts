@@ -60,7 +60,7 @@ export function signInPage(ui: Ui, clientName: string | null, stepUp: StepUp | n
   // With a passkey on the account, a code by email doesn't let anyone change passkeys: only offer what works.
   const keyOnly = adding && hasKey && !!ui.recovery;
   const ask = keyOnly
-    ? "Adding or removing a passkey takes one of the passkeys you already have."
+    ? "Adding, renaming or removing a passkey takes one of the passkeys you already have."
     : adding
     ? `You signed in a while ago. Confirm it's you to add a passkey. ${hasKey ? "Use a passkey you already have, or get a code by email if it isn't at hand." : "We'll email you a code."}`
     : `${clientName ? `<strong>${esc(clientName)}</strong> wants` : "We want"} to make sure it's still you before you go on. Use your passkey, or get a code by email if it isn't at hand.`;

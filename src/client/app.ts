@@ -432,7 +432,7 @@ function signIn() {
   const addBtn = $<HTMLButtonElement>("add-passkey");
   addBtn?.addEventListener("click", () => busy(addBtn, async () => {
     fail(null); show($("confirm-needed"), false);
-    const res = await client.passkey.addPasskey({ name: deviceName() });
+    const res = await client.passkey.addPasskey();
     if (askToConfirm(res?.error as ApiError)) return;
     if (res?.error && !/cancel|abort|NotAllowed/i.test(res.error.message || "")) { fail(explain(res.error as ApiError, "That didn't work. You can add a passkey later on your account page.")); return; }
     location.assign(target);
@@ -479,12 +479,6 @@ function operatorStepUp() {
     // The new session replaces the old one in the cookie; the gate checks it on the next request.
     location.assign(target);
   }));
-}
-
-function deviceName(): string {
-  const ua = navigator.userAgent;
-  const os = /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "This device";
-  return `${os}, added ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
 // ---------- account ----------
@@ -557,7 +551,7 @@ function account() {
   if (!passkeysSupported() && addBtn) { addBtn.disabled = true; addBtn.title = "This browser doesn't support passkeys."; }
   addBtn?.addEventListener("click", () => busy(addBtn, async () => {
     fail(null); show($("confirm-needed"), false);
-    const res = await client.passkey.addPasskey({ name: deviceName() });
+    const res = await client.passkey.addPasskey();
     if (askToConfirm(res?.error as ApiError)) return;
     if (res?.error) { if (!/cancel|abort|NotAllowed/i.test(res.error.message || "")) fail(explain(res.error as ApiError)); return; }
     done("Passkey added.");
@@ -565,6 +559,15 @@ function account() {
 
   // The row buttons: each carries what it acts on in data-* attributes.
   const acts: Record<string, (el: HTMLButtonElement) => Promise<void>> = {
+    "rename-passkey": async (el) => {
+      const before = el.dataset.name || "";
+      const name = prompt("What should this passkey be called?", before)?.trim();
+      if (name === undefined || name === before) return;
+      if (!name) { fail("Give the passkey a name, even a short one."); return; }
+      const r = await client.passkey.updatePasskey({ id: el.dataset.id || "", name });
+      if (r.error) { fail(explain(r.error as ApiError)); return; }
+      done("Passkey renamed.");
+    },
     "remove-passkey": async (el) => {
       if (!confirm(`Remove "${el.dataset.name || "this passkey"}"? You can still sign in with a code by email.`)) return;
       const r = await client.passkey.deletePasskey({ id: el.dataset.id || "" });
