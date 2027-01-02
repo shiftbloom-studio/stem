@@ -99,34 +99,46 @@ describe("contrast (WCAG AA)", () => {
     ["button label in a dark block", at(dark, "btn-ink"), at(dark, "btn"), 4.5],
     ["button outline in a dark block", at(dark, "edge"), solid("deep"), 3],
     ["focus ring in a dark block", at(dark, "focus"), solid("deep"), 3],
-    ["side bar", at(dark, "ink"), solid("rail"), 4.5],
-    ["side bar, who is signed in", at(rail, "ink60"), solid("rail"), 4.5],
-    ["side bar, current area", at(dark, "ink"), solid("deep"), 4.5],
+    ["side bar, the current area", at(dark, "ink"), solid("rail"), 4.5],
+    ["side bar, the other areas and who is signed in", at(rail, "ink60"), solid("rail"), 4.5],
+    ["side bar, the mark of the current area", solid("acc"), solid("rail"), 3],
+    ["side bar, the letter of who is signed in", solid("acc"), solid("deep-hover"), 4.5],
     ["chosen filter or page", solid("ink"), solid("tint"), 4.5],
     ["outline of the chosen filter or page", solid("acc"), solid("tint"), 3],
     ["the dot of a good state", solid("act"), solid("tint"), 3],
   ])("%s is readable", (_n, fg, bg, least) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(least);
   });
-  // The counts: the first one sits on the button blue, the others on the deep blue, and a linked one lifts under the pointer.
-  it.each<[string, RGB, RGB]>([
-    ["a count", WHITE, solid("deep")],
-    ["a count under the pointer", WHITE, solid("deep-hover")],
-    ["the first count", WHITE, solid("btn")],
-    ["the first count under the pointer", WHITE, solid("btn-hover")],
-    ["the line under a count", solid("on-deep"), solid("deep")],
-    ["the line under a count, under the pointer", solid("on-deep"), solid("deep-hover")],
-  ])("%s is readable", (_n, fg, bg) => {
-    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  // The counts sit in one band of deep blue, and a linked one lifts under the pointer. A zero is large text that steps back.
+  // Under a request that waits, the band takes the grey of a card and lifts to the tint.
+  it.each<[string, RGB, RGB, number]>([
+    ["a count", WHITE, solid("deep"), 4.5],
+    ["a count under the pointer", WHITE, solid("deep-hover"), 4.5],
+    ["a count of zero", solid("deep-dim"), solid("deep"), 3],
+    ["a count of zero under the pointer", solid("deep-dim"), solid("deep-hover"), 3],
+    ["the words around a count", solid("on-deep"), solid("deep"), 4.5],
+    ["the words around a count, under the pointer", solid("on-deep"), solid("deep-hover"), 4.5],
+    ["a count in the grey band", WHITE, solid("warm"), 4.5],
+    ["a count in the grey band under the pointer", WHITE, solid("tint"), 4.5],
+    ["the words and a zero in the grey band", solid("ink60"), solid("warm"), 4.5],
+    ["the words and a zero in the grey band under the pointer", solid("ink60"), solid("tint"), 4.5],
+  ])("%s is readable", (_n, fg, bg, least) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(least);
   });
-  it("wires the counts to the tokens", () => {
-    expect(kitCss).toMatch(/\.stat\{--bg:var\(--deep\);--fg:#FFFFFF;/);
-    expect(kitCss).toMatch(/\.stat:first-child\{--bg:var\(--btn\)\}/);
-    expect(kitCss).toMatch(/a\.stat:hover\{--bg:var\(--deep-hover\)\}/);
-    expect(kitCss).toMatch(/a\.stat:first-child:hover\{--bg:var\(--btn-hover\)\}/);
-    expect(kitCss).toMatch(/\.stat \.delta\{[^}]*color:var\(--on-deep\)\}\n\.stat:first-child \.delta\{color:inherit\}/);
-    expect(kitCss).toMatch(/\.op-nav a\[aria-current=page\]\{background:var\(--warm\)/);
-    expect(kitCss).toMatch(/\n\.rail\{[^}]*--warm:var\(--deep\);/);
+  it("wires the counts and the side bar to the tokens", () => {
+    expect(kitCss).toMatch(/\.stats\{--cell:var\(--deep\);--cell-up:var\(--deep-hover\);--rule:var\(--deep-line\);--word:var\(--on-deep\);--nil:var\(--deep-dim\);/);
+    expect(kitCss).toMatch(/\.ask~section>\.stats\{--cell:var\(--warm\);--cell-up:var\(--tint\);--rule:var\(--warm-line\);--word:var\(--ink60\);--nil:var\(--ink60\)\}/);
+    expect(kitCss).toMatch(/\.stat\{[^}]*background:var\(--cell\);color:#FFFFFF;/);
+    expect(kitCss).toMatch(/a\.stat:hover\{background:var\(--cell-up\)\}/);
+    expect(kitCss).toMatch(/\.stat \.name\{[^}]*color:var\(--word\)/);
+    expect(kitCss).toMatch(/\.stat \.value\{[^}]*font:600 clamp\(34px,/);
+    expect(kitCss).toMatch(/\.stat\.zero \.value\{color:var\(--nil\)\}/);
+    expect(kitCss).toMatch(/\.stat \.delta\{[^}]*color:var\(--word\)\}/);
+    expect(kitCss).toMatch(/\n\.rail\{[^}]*background:var\(--rail\);/);
+    expect(kitCss).toMatch(/\.op-nav a\{[^}]*color:var\(--ink60\);/);
+    expect(kitCss).toMatch(/\.op-nav a\[aria-current=page\]\{color:var\(--ink\);/);
+    expect(kitCss).toMatch(/\.op-nav a\[aria-current=page\]::after\{[^}]*background:var\(--acc\)\}/);
+    expect(kitCss).toMatch(/\.me \.av\{[^}]*background:var\(--deep-hover\);color:var\(--acc\);/);
   });
   // A note of caution has its own two colours, outside the tokens.
   it("a note of caution is readable", () => {

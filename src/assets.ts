@@ -3,8 +3,8 @@
 const CDN = "https://cdn.jsdelivr.net/npm/@fontsource";
 const ALLOWED = /^https:\/\/cdn\.jsdelivr\.net\/npm\/@fontsource\/(outfit|source-serif-4|jetbrains-mono)@5\/files\/[a-z0-9\-]+\.woff2$/;
 const FACES = [
-  { family: "Outfit", pkg: "outfit", weights: [500, 600] },
-  { family: "Source Serif 4", pkg: "source-serif-4", weights: [400, 500, 600] },
+  { family: "Outfit", pkg: "outfit", weights: [400, 500, 600] },
+  { family: "Source Serif 4", pkg: "source-serif-4", weights: [600] },
   { family: "JetBrains Mono", pkg: "jetbrains-mono", weights: [400, 500] },
 ];
 const YEAR = "public, max-age=31536000, immutable";

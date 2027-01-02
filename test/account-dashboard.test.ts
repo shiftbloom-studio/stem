@@ -78,6 +78,15 @@ describe("the areas render", () => {
     expect(overviewPage(base(), { operator: true, counts: c, needs: [] })).toContain('href="/operator"');
     expect(overviewPage(base(), { operator: false, counts: c, needs: [] })).not.toContain('href="/operator"');
   });
+  it("a count of zero is marked so it can step back, and the side bar shows the person's first letter", () => {
+    const html = overviewPage(base(), { operator: false, counts: { passkeys: 1, teams: 0, apps: 0, agents: null }, needs: [] });
+    expect(html).toContain('<a class="stat" href="/account/security">');
+    expect(html).toContain('<a class="stat zero" href="/account/teams">');
+    expect(html).toContain('<div class="me"><i class="av" aria-hidden="true">P</i><b>Pat Example</b><span>pat@example.test</span></div>');
+    // Without a name the letter comes from the address, and a letter from outside is text, not markup.
+    expect(overviewPage({ ...base(), name: "" }, { operator: false, counts: { passkeys: 1, teams: 0, apps: 0, agents: null }, needs: [] })).toContain('<div class="me"><i class="av" aria-hidden="true">p</i><span>pat@example.test</span></div>');
+    expect(overviewPage({ ...base(), name: EVIL }, { operator: false, counts: { passkeys: 1, teams: 0, apps: 0, agents: null }, needs: [] })).toContain('<i class="av" aria-hidden="true">&lt;</i>');
+  });
   it("Secrets and Agents leave the navigation where the deployment doesn't have them", () => {
     const html = dataPage(base({ mandates: false, secrets: false }));
     expect(html).not.toContain("/account/secrets");

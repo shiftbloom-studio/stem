@@ -24,7 +24,7 @@ All notable changes to this project are listed here.
 
 ### Changed
 
-- Every page is dark, in calm blues, with Outfit for headings and Source Serif 4 for text. Fonts now come from jsDelivr only, still through stem's own origin.
+- Every page is dark, in calm blues, with Source Serif 4 for headings and Outfit for text. The account and the operator dashboard stand on a deep blue ground with the page on a charcoal sheet, and the counts are one band. Fonts now come from jsDelivr only, still through stem's own origin.
 - People ask by email for their account to be deleted, at the address in `LEGAL`, and an operator deletes it under `/operator`. The button on the account page is gone and `POST /api/auth/delete-user` answers 404. The privacy policy (English and German) says so.
 - New look for the account, the operator dashboard and every other page: a side bar with the areas, an open request on top, counts that link to their area, and lists in place of boxes. On phones the areas are a bar on top. Links and forms work as before.
 

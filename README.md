@@ -171,7 +171,7 @@ Run one lane with `npx vitest run --project node` or `--project workerd`.
 
 ## Design
 
-The account and operator pages have a near black side bar (a top bar on phones) on a charcoal ground, and lists and forms in two columns. Two colors carry meaning: light blue marks the one thing that needs somebody, such as an agent that asks or a passkey reset, and red marks errors and what can't be undone. The counts sit on a deep blue, the first one on the full blue of the buttons. The Bloom mark is drawn as SVG, with Outfit for headings, Source Serif 4 for the interface and JetBrains Mono for codes. Text and controls meet WCAG AA, which `test/contrast.test.ts` checks. When you fork, restyle the colors at the top of `src/ui/layout.ts` and the parts in `src/ui/kit.ts`.
+The account and operator pages stand on a deep blue ground: the side bar with the areas on it (a top bar on phones), and the page on a charcoal sheet, with lists and forms in two columns. A fine line runs along the areas, with a mark of light blue where you are. Two colors carry meaning: light blue marks the one thing that needs somebody, such as an agent that asks or a passkey reset, and red marks errors and what can't be undone. The counts sit in one band of deep blue, where a zero steps back; under something that waits for the person the band is grey. The Bloom mark is drawn as SVG, with Source Serif 4 for headings, Outfit for text and the interface, and JetBrains Mono for codes. Text and controls meet WCAG AA, which `test/contrast.test.ts` checks. When you fork, restyle the colors at the top of `src/ui/layout.ts` and the parts in `src/ui/kit.ts`.
 
 ## Costs
 

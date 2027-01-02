@@ -25,6 +25,9 @@ describe("fonts", () => {
     expect(r.headers.get("content-type")).toContain("text/css");
     const css = await r.text();
     for (const family of ["Outfit", "Source Serif 4", "JetBrains Mono"]) expect(css).toContain(`font-family:'${family}'`);
+    // Every weight the pages ask for: Outfit to read and for the interface, Source Serif 4 for headings, the mono for codes.
+    for (const face of ["'Outfit';font-style:normal;font-weight:400", "'Outfit';font-style:normal;font-weight:500", "'Outfit';font-style:normal;font-weight:600", "'Source Serif 4';font-style:normal;font-weight:600", "'JetBrains Mono';font-style:normal;font-weight:400", "'JetBrains Mono';font-style:normal;font-weight:500"])
+      expect(css).toContain(`font-family:${face}`);
     expect(css).not.toContain("url('https:");
     expect(f).not.toHaveBeenCalled();
   });
